@@ -11,12 +11,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 ### Added
 - **Anumaan on the Mood Score, under the mood chart.** [`anumaan.pine`](https://github.com/thebullishvalue/Indicator)
   (v2.8) is ported to the score in `core/anumaan.py`, bar for bar in the script's order, and drawn as the
-  second pane of the stack: the surprise columns against the learned landing band, with the risk and
-  risk-momentum tapes above and the trend and stretch-ladder tapes below, named at the right edge. On the
+  second pane of the stack: the surprise columns against the learned landing band, with the trend and
+  stretch-ladder tapes above and the risk and risk-momentum tapes below, named at the right edge. On the
   mood chart itself: the landing band (dotted), and from the last row the forward 80% cone and its two
   20% touch levels. The stack is now Mood · Anumaan · MSF · WaveTrend; the pane's axis is reversed, as
-  the mood axis is, so a column points the way the line moved, and the tapes flip with it: the pane is
-  the script's, mirrored.
+  the mood axis is, so a column points the way the line moved.
 - **Anumaan Reading**, a strip under the chart: the cone, the touch levels, this series' record of both
   (how often the cone held and each level was reached, against 80% and 20%), risk and trend.
 ### Changed in the adaptation
