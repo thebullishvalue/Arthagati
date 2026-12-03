@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.12.0] — 2026-12-03
+### Added
+- **Anumaan on the Mood Score, under the mood chart.** [`anumaan.pine`](https://github.com/thebullishvalue/Indicator)
+  (v2.8) is ported to the score in `core/anumaan.py`, bar for bar in the script's order, and drawn as the
+  second pane of the stack: the surprise columns against the learned landing band, with the trend and
+  stretch-ladder tapes above and the risk and risk-momentum tapes below, named at the right edge. On the
+  mood chart itself: the landing band (dotted), and from the last row the forward 80% cone and its two
+  20% touch levels. The stack is now Mood · Anumaan · MSF · WaveTrend; the pane's axis is reversed, as
+  the mood axis is, so a column points the way the line moved.
+- **Anumaan Reading**, a strip under the chart: the cone, the touch levels, this series' record of both
+  (how often the cone held and each level was reached, against 80% and 20%), risk and trend.
+### Changed in the adaptation
+- A move is a change in points, not a log return (the score is bounded and crosses zero); risk is the
+  squared one-session change (a score has no open, high or low); the stops become touch levels (nothing
+  is held). The exposure dial, its proof, the ledger and the pull-back marks are not carried over: each
+  was measured on prices. Only the calibration is claimed here, and it is measured here, on the Record card.
+- Checked against the Indicator terminal's port of the script: fed the same series, the two agree to the
+  last digit on every width, miss and tape. On a 4,985-row synthetic sheet run through the app (not the
+  reference sheet), the cone held 80.2% over 4,723 settled forecasts and the touch levels were reached
+  19.8% and 19.5% of the time.
+
+---
+
 ## [v2.11.26] — 2026-12-01
 ### Fixed
 - **A panel title keeps its words.** A short title beside a long context shrank with it, so on a phone and an

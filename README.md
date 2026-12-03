@@ -6,7 +6,7 @@
 
 Valuation-Anchored Sentiment · Ornstein-Uhlenbeck · Kalman · Walk-Forward Spearman
 
-[![Version](https://img.shields.io/badge/version-2.11.26-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-2.12.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -25,13 +25,14 @@ PE ratio) says whether either has carried real information.
 ## What It Does
 
 It ingests macro, breadth, and valuation data from a Google Sheet and
-produces five outputs:
+produces six outputs:
 
 | Output | Range | Description |
 |--------|-------|-------------|
 | **Mood Score** | −100 to +100 | Correlation-weighted composite anchored to PE and Earnings Yield |
 | **MSF Spread** | −10 to +10 | Momentum / Structure / Flow / Regime confirmation oscillator |
 | **WaveTrend** | (unbounded) | LazyBear oscillator on Mood Score with WT1/WT2 crossover signals |
+| **Anumaan** | σ | [`anumaan.pine`](https://github.com/thebullishvalue/Indicator) on the Mood Score: a learned 80% cone with touch levels, the surprise against it, trend and risk tapes, and its own calibration record. Drawn under the mood chart |
 | **Similar Periods** | — | Historical analogs matched by Mahalanobis distance + trajectory shape, with forward returns at 5D / 20D / 60D / 90D |
 | **Predictor Assessment** | — | Transparency into which variables drive the score and which are noise |
 
@@ -65,7 +66,7 @@ streamlit run arthagati.py
 arthagati.py        Streamlit app: ingestion, the engine pipeline, the pages
 config.py           every tunable constant, the predictor profiles and their measurements
 validation.py       the held-out signal validation (holdout, embargo, permutation null)
-core/               the family console (logger_config.py)
+core/               the family console (logger_config.py) and Anumaan's engine (anumaan.py)
 ui/                 theme.css + theme.py (the family design system), components, charts,
                     panel, signals, format
 ui/tabs/            one module per page and panel: landing, mood, analogs, drivers,

@@ -36,13 +36,20 @@ The [README](../README.md) is the overview; this is the detail.
 │   WT1 = EMA(ci, 21) · WT2 = ALMA(WT1, 20) · crossover ▲ / ▼ signals │
 └────────────────────────────┬────────────────────────────────────────┘
                              │
+                             ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│   ANUMAAN (anumaan.pine v2.8 · Mood-Score-driven)                   │
+│   σ from ΔMood² over 5/22/252 · cone = Mood ± q·σ·√10, q learned    │
+│   surprise · landing band · trend / ladder / risk / momentum tapes  │
+└────────────────────────────┬────────────────────────────────────────┘
+                             │
               ┌──────────────┴──────────────┐
               │                             │
               ▼                             ▼
 ┌──────────────────────────┐  ┌────────────────────────────────────┐
 │  SIGNAL VALIDATION       │  │   OUTPUT LAYER                     │
 │  (validation.py)         │  │                                    │
-│                          │  │   Mood Score · MSF Spread · WT     │
+│                          │  │   Mood · Anumaan · MSF · WT        │
 │  25% holdout · 90-day    │──┤   Diagnostics · Similar Periods    │
 │  embargo · permutation   │  │   Backtest · Correlation Analysis  │
 │  null · −PE baseline     │  │   Predictor assessment             │
@@ -172,6 +179,49 @@ empty. The levels are now the 95th and 80th percentiles of |wt1| over the
 arrives. `WT_OB_LEVEL_1 / _2` remain as fallbacks for short series.
 
 The first `n1 + n2 = 31` bars are masked while the EMA chain stabilises.
+
+---
+
+### Anumaan (Mood-driven)
+
+[`anumaan.pine`](https://github.com/thebullishvalue/Indicator) asks of a price how far it can go
+in the next H bars, and whether that range has held on the chart it is on. `core/anumaan.py`
+asks the same of the Mood Score, bar for bar in the script's order. It is checked against the
+Indicator terminal's own port of the script: fed the same series (log prices to one, flat
+OHLC bars to the other) the two agree to the last digit on every width, miss and tape.
+
+```
+Δ      = Mood[t] − Mood[t−1]                           // a change in points, not a log return
+σ      = √(0.25·EMA(Δ², 5) + 0.40·EMA(Δ², 22) + 0.35·EMA(Δ², 252))   // from bar 252
+cone   = Mood ± q · σ · √H                              // H = 10
+u      = (Mood − Mood[t−H]) / (σ[t−H] · √H)             // the surprise
+q      ← q · exp(η · (miss − target))                   // settled every bar, η = 0.02
+```
+
+| Element | Detail |
+|---|---|
+| **Cone** | 80% of closes H sessions on should land inside it. q is **learned**: a term for the risk regime and one for the trend state, each side separately (adaptive conformal inference), so no distribution is assumed |
+| **Landing band** | The cone drawn H sessions ago, at today's row. A score outside it is a miss |
+| **Touch levels** | The script's stops: the low and high the score should reach within H sessions 20% of the time, settled on the lowest and highest score of the horizon |
+| **Surprise columns** | Solid when the score left the landing band; coloured when the trend backs the move, neutral when it does not |
+| **Tapes** | Trend (63/126/252 sessions, in σ) and the stretch ladder (H/2, H, 2H, 4H) above; risk (rank in its last 500) and risk momentum (over one horizon) below |
+| **Y-axis convention** | Reversed, as the Mood Score pane is: a score that fell draws its column upward |
+
+**What the adaptation changes.** The score is bounded at ±100 and crosses zero, so every move is a
+difference in points, never a log or a percentage. It has no open, high or low, so Garman-Klass has
+nothing to read and every bar takes the script's own fallback for a bar with no range, the squared
+change; the script's rescale to close-to-close variance is then exactly 1. The stops become touch
+levels, since nothing is held in a score.
+
+**What is not carried over, and why.** The exposure dial and its proof (there is no position in a
+score); the ledger and the pull-back marks (both were measured on forward price returns of stocks,
+a claim that does not transfer); the volume profile and VWAP (no volume); the midline (on a score it
+is the line itself, H sessions late).
+
+**What is measured, not assumed.** Every claim the script makes was measured on prices. Here only
+the calibration is claimed, and it is measured on this series by the same settling that sets the
+widths: the **Record** card shows how often the cone held and how often each touch level was reached,
+against 80% and 20%, over every settled forecast and over the chart's window.
 
 ### Signal Validation
 
@@ -321,6 +371,8 @@ Pure-NumPy functions with single callsites:
 | `detect_regime_transitions` | Diagnostics | Hurst × Entropy quadrant classification |
 | `_calculate_wavetrend_impl` | WaveTrend | WaveTrend oscillator on Mood Score |
 | `wavetrend_bands` | WaveTrend | Empirically calibrated OB/OS levels |
+| `core.anumaan.run` | Anumaan | anumaan.pine's engine on the Mood Score: risk, learned widths, ladder, tapes |
+| `core.anumaan.record` | Anumaan | The cone's and touch levels' calibration over any span of rows |
 
 Plus internal helpers: `_hurst_dfa` (DFA implementation), `sigmoid`
 (overflow-safe normalisation), `rolling_mean_fast` (O(N) cumsum-based),
@@ -346,6 +398,7 @@ Plus internal helpers: `_hurst_dfa` (DFA implementation), `sigmoid`
 | `US_TERM_SPREAD` | `US10Y − US02Y` | US yield curve slope — every US recession since 1960 preceded by inversion |
 | `NIFTY50_EY` | `(1 / NIFTY50_PE) × 100` | Auto-derived if sheet column is empty or constant |
 | `MSF_Spread`, `WT1`, `WT2` | (engine) | Indicator outputs added to the engine-output dataframe |
+| `AN_*` | (engine) | Anumaan's series (`AN_u` the surprise, `AN_landUp` / `AN_landDn` the landing band, `AN_T` the trend tape, …) |
 
 The app loads **all columns** present in the sheet. Any numeric column
 beyond the four anchor keys (`DATE`, `NIFTY`, `NIFTY50_PE`, `NIFTY50_EY`)
@@ -393,6 +446,10 @@ The gviz endpoint works without authentication.
 | `WT_SIGNAL_LEN` | 20 | WaveTrend ALMA signal-line period |
 | `WT_OB_QUANTILE_1 / _2` | 0.95 / 0.80 | Quantiles of \|wt1\| used for the OB/OS bands |
 | `WT_OB_LEVEL_1 / _2` | ±60 / ±40 | Fallback bands for short series |
+| `ANUMAAN_H` | 10 | Anumaan horizon in sessions (cone, touch levels, ladder) |
+| `ANUMAAN_COVER` | 80.0 | Anumaan cone coverage, percent |
+| `ANUMAAN_TOUCH` | 20.0 | Anumaan touch-level probability, percent |
+| `ANUMAAN_ETA` | 0.02 | Anumaan learning speed |
 | `CC_OB_LEVEL_1 / _2` | ±100 / ±80 | Calibrated Conviction reference bands |
 | `SIMILAR_W_MAHA` | 0.55 | Mahalanobis distance weight |
 | `SIMILAR_W_TRAJ` | 0.35 | Trajectory similarity weight |

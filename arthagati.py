@@ -11,9 +11,11 @@ Pipeline (per Run Analysis):
     3. Sentiment engine       — OU normalisation + Kalman smoothing
     4. MSF Spread             — Momentum · Structure · Regime · Flow oscillator
     5. WaveTrend              — Mood-Score-driven secondary oscillator
+    6. Anumaan                — anumaan.pine on the Mood Score: a learned 80% cone,
+                                its surprise, and the trend and risk tapes
 
 Views:
-    • Historical Mood       — 3-pane TradingView-style chart (Mood + MSF + WT)
+    • Historical Mood       — 4-pane TradingView-style chart (Mood + Anumaan + MSF + WT)
     • Similar Periods       — Mahalanobis + trajectory analog matching with
                               forward-return tiles at 5D / 20D / 60D / 90D
     • Correlation Analysis  — PE / EY decay-Spearman + entropy-weighted
@@ -42,6 +44,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 # Structured terminal console (banner / phase / step / checkpoint / summary).
 from core.logger_config import console, generate_run_id, capture_library_output
+from core import anumaan as anumaan_engine
 
 # Quiet noisy library loggers — the structured console handles user-facing output
 logging.basicConfig(
@@ -173,6 +176,10 @@ from config import (  # noqa: E402
     WT_OB_LEVEL_2,
     WT_OS_LEVEL_1,
     WT_OS_LEVEL_2,
+    ANUMAAN_H,
+    ANUMAAN_COVER,
+    ANUMAAN_TOUCH,
+    ANUMAAN_ETA,
     SIMILAR_W_MAHA,
     SIMILAR_W_TRAJ,
     SIMILAR_W_RECV,
@@ -1811,6 +1818,24 @@ def calculate_wavetrend(df, source_col: str = 'Mood_Score'):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# ANUMAAN  (anumaan.pine v2.8 on the Mood Score)
+# ══════════════════════════════════════════════════════════════════════════════
+# The engine and what its adaptation changes are in core/anumaan.py. Its
+# series join the mood frame under an ``AN_`` prefix, as MSF_Spread and WT1/WT2
+# do, so the chart's window slices them with everything else.
+
+@st.cache_data(max_entries=5, show_spinner=False)
+def calculate_anumaan(df, source_col: str = 'Mood_Score') -> pd.DataFrame:
+    """Cached public entry — anumaan.pine's engine on the given column."""
+    if source_col not in df.columns or len(df) == 0:
+        return pd.DataFrame()
+    return anumaan_engine.run(
+        df[source_col].to_numpy(dtype=np.float64),
+        H=ANUMAAN_H, cover=ANUMAAN_COVER, touch=ANUMAAN_TOUCH, eta=ANUMAAN_ETA,
+    )
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # SIMILAR PERIODS FINDER
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -2115,6 +2140,25 @@ def _compute_engine_output(
         console.detail(
             f"WaveTrend: WT1={latest_wt1:+.2f} · WT2={latest_wt2:+.2f}  ·  "
             f"levels ±{WT_OB_LEVEL_1}/{WT_OB_LEVEL_2}"
+        )
+
+    # ── Compute Anumaan (anumaan.pine · Mood-driven) ────────────────────
+    _progress_bar(
+        prog_slot, 89,
+        "Computing Anumaan",
+        f"Learned {ANUMAAN_COVER:.0f}% cone · {ANUMAAN_H}-session horizon · trend and risk tapes",
+    )
+    an_df = calculate_anumaan(mood_df)
+    for col in an_df.columns:
+        mood_df[f"AN_{col}"] = an_df[col].to_numpy()
+    if not an_df.empty:
+        rec = an_df.attrs.get("record", {})
+        console.detail(
+            f"Anumaan: surprise {float(an_df['u'].iloc[-1]):+.2f}σ  ·  "
+            f"cone {ANUMAAN_COVER:.0f}% held {rec.get('cover', float('nan')):.1%} over "
+            f"{rec.get('n', 0):,} settled forecasts  ·  touches "
+            f"{rec.get('touch_lo', float('nan')):.1%} / {rec.get('touch_hi', float('nan')):.1%} "
+            f"(target {ANUMAAN_TOUCH:.0f}%)"
         )
     console.detail("Engine output cached for session — subsequent UI interactions are instant")
 

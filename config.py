@@ -23,7 +23,7 @@ from __future__ import annotations
 # IDENTITY — single source of truth for every version string in the repo
 # ══════════════════════════════════════════════════════════════════════════════
 
-VERSION      = "v2.11.26"
+VERSION      = "v2.12.0"
 PRODUCT_NAME = "Arthagati"
 COMPANY      = "@thebullishvalue"
 
@@ -212,6 +212,17 @@ WT_OB_LEVEL_1   = 60        # fallback overbought primary
 WT_OB_LEVEL_2   = 40        # fallback overbought secondary
 WT_OS_LEVEL_1   = -60       # fallback oversold primary
 WT_OS_LEVEL_2   = -40       # fallback oversold secondary
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ANUMAAN  (anumaan.pine v2.8, adapted to the Mood Score — see core/anumaan.py)
+# ══════════════════════════════════════════════════════════════════════════════
+# The script's own defaults. Its widths are LEARNED on this series, so these
+# set what is asked of the cone and the touch levels, not how wide they are.
+
+ANUMAAN_H     = 10      # horizon in sessions: the cone, the touch levels, the ladder (H/2, H, 2H, 4H)
+ANUMAAN_COVER = 80.0    # cone coverage, percent
+ANUMAAN_TOUCH = 20.0    # touch-level probability within the horizon, percent
+ANUMAAN_ETA   = 0.02    # learning speed of the widths
 
 # ══════════════════════════════════════════════════════════════════════════════
 # SIMILAR PERIODS
