@@ -19,6 +19,14 @@ THE PANE, top to bottom on screen (as in the script)
     rose hangs below zero, so a column points the way the mood line moved.
     Bearish stays above the axis on every signal pane of the stack.
 
+    Every sign and word reads the SCREEN, as the colours do: +, "up" and
+    "above" are up the screen, where the mood line went when the score FELL.
+    The tick labels, the surprise hover, the TREND and LADDER words and the
+    Trend card count that way. The engine's own series keep the score's
+    sign (u, T, ladUp, ladDn); they are negated or swapped only for display.
+    Levels on the mood chart (cone, touch levels, landing band) are
+    positions on its axis, so they stay in mood-score points.
+
 THE MOOD CHART
     The landing band (the cone drawn H sessions ago, at today's row), and from
     the last row the forward cone with its two touch levels.
@@ -52,7 +60,9 @@ TAPE_Y, TAPE_H = 4.3, 0.40          # inner tapes: trend and risk
 OUT_Y, OUT_H = 5.15, 0.22           # outer tapes: ladder and risk momentum
 Y_RANGE = [5.6, -5.6]               # reversed: falling mood above the axis
 TICKS = [-3, -2, -1, 0, 1, 2, 3]
-TICK_TEXT = ["−3", "−2", "−1", "0", "+1", "+2", "+3"]
+# Labelled by the screen: the reversed axis puts −3 at the top, and up the
+# screen is +, as it is everywhere the pane speaks.
+TICK_TEXT = ["+3", "+2", "+1", "0", "−1", "−2", "−3"]
 
 # The transparency ladder, as alpha.
 A_SOLID, A_FIRM, A_QUIET, A_FAINT, A_WARM = 1.0, 0.6, 0.35, 0.2, 0.1
@@ -157,7 +167,8 @@ def add_pane(fig: go.Figure, df: pd.DataFrame, row: int, *, span_ms: float) -> N
         x=x, y=np.clip(u, -CLIP, CLIP), width=w_col, offset=-w_col / 2.0,
         marker=dict(color=col_colors, line=dict(width=0)),
         name="Surprise", showlegend=False,
-        customdata=[[("—" if np.isnan(v) else f"{v:+.2f}σ")] for v in u],
+        # Signed by the screen: a column above zero (the score fell) reads +.
+        customdata=[[("—" if np.isnan(v) else f"{0.0 - v:+.2f}σ")] for v in u],
         hovertemplate="%{fullData.name}: %{customdata[0]}<extra></extra>",
     ), row=row, col=1)
 
@@ -301,10 +312,11 @@ def add_overlay(fig: go.Figure, df: pd.DataFrame, *, H: int, cover: float, touch
 
     # THE TOUCH LEVELS: thin dashes across the cone, keeping their side's
     # colour, named in small neutral text just past its far end, clear of the
-    # cone's own edges.
+    # cone's own edges. Named by where they sit on screen: on the reversed
+    # axis the score's low touch is the upper one.
     lo = float(np.clip(last["touchLo"], -100.0, 100.0))
     hi = float(np.clip(last["touchHi"], -100.0, 100.0))
-    for y, colour, label in ((lo, P["dn"], "low touch"), (hi, P["up"], "high touch")):
+    for y, colour, label in ((lo, P["dn"], "upper touch"), (hi, P["up"], "lower touch")):
         if not np.isfinite(y):
             continue
         drawn.append(np.array([y]))
@@ -323,7 +335,9 @@ def add_overlay(fig: go.Figure, df: pd.DataFrame, *, H: int, cover: float, touch
 
 # ── words ───────────────────────────────────────────────────────────────────
 def reading_words(last: pd.Series) -> dict:
-    """What each tape says on one row, in the script's words."""
+    """What each tape says on one row, in the script's words, read off the
+    screen: "up" and "above" are up the reversed axis, where the line goes
+    when the score falls. ``trend_sigma`` is signed the same way."""
     P = palette()
     T = float(last["T"])
     tr = int(last["trRaw"])
@@ -332,16 +346,20 @@ def reading_words(last: pd.Series) -> dict:
     reg_ok = bool(last["regOk"])
     reg = int(last["regRaw"])
     lad_ok = bool(last["ladOk"])
-    up, dn = int(last["ladUp"]), int(last["ladDn"])
+    # ladUp counts horizons that closed above their cone in SCORE, which on the
+    # reversed axis is below it on screen; ladDn the other way.
+    above, below = int(last["ladDn"]), int(last["ladUp"])
     if not lad_ok:
         ladder = "warming"
-    elif up == 0 and dn == 0:
+    elif above == 0 and below == 0:
         ladder = "inside"
     else:
-        ladder = " ".join(p for p in ((f"{up} above" if up else ""), (f"{dn} below" if dn else "")) if p)
+        ladder = " ".join(p for p in ((f"{above} above" if above else ""),
+                                      (f"{below} below" if below else "")) if p)
     return dict(
-        trend="warming" if np.isnan(T) else ("up" if tr == 2 else "down" if tr == 0 else "flat"),
-        trend_sigma=T,
+        # trRaw 0 is a falling score: the line trends up the screen.
+        trend="warming" if np.isnan(T) else ("up" if tr == 0 else "down" if tr == 2 else "flat"),
+        trend_sigma=0.0 - T,
         trend_ink=P["up"] if tr == 2 and not np.isnan(T) else P["dn"] if tr == 0 and not np.isnan(T) else P["neut"],
         ladder=ladder,
         risk="warming" if not reg_ok else ("calm" if reg == 0 else "stressed" if reg == 2 else "normal"),
@@ -386,17 +404,20 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
                     f"lands inside {cover:.0f}% of the time on this series. It is a range, not a target."},
         {"label": f"Touch levels · {touch:.0f}%",
          "value": f"{fmt.num(tlo, 1, signed=True)} / {fmt.num(thi, 1, signed=True)}",
-         "subtext": f"The low and high reached within {H} sessions one time in five",
+         "subtext": f"Upper / lower on screen, each reached within {H} sessions "
+                    f"{touch:.0f}% of the time",
          "color_class": "neutral", "icon": "move-horizontal",
-         "tooltip": "anumaan.pine's long and short stops, settled on the lowest and highest score of "
-                    "the horizon. Nothing is held in a score, so here they are touch levels: how far it "
-                    "should reach, not where a position is closed."},
+         "tooltip": "anumaan.pine's long and short stops. The axis is reversed, so the upper level is "
+                    "the score's low and the lower level its high, each settled on the furthest the line "
+                    "went that way over the horizon. Nothing is held in a score, so here they are touch "
+                    "levels: how far the line should reach, not where a position is closed."},
         {"label": "Record", "value": f"{_pct(rec['cover'])} held",
-         "subtext": f"Cone, target {cover:.0f}% · touches {_pct(rec['touch_lo'])} / {_pct(rec['touch_hi'])}, "
+         "subtext": f"Cone, target {cover:.0f}% · upper / lower touch {_pct(rec['touch_lo'])} / "
+                    f"{_pct(rec['touch_hi'])}, "
                     f"target {touch:.0f}% · {rec['n']:,} settled forecasts",
          "color_class": "warning" if off else "neutral", "icon": "check-circle",
-         "tooltip": f"This series' own record: how often the cone held and how often the low and high "
-                    f"touch were reached. Last 250 forecasts: cone {_pct(rec_recent)}. In the chart's window: "
+         "tooltip": f"This series' own record: how often the cone held and how often the upper and "
+                    f"lower touch were reached. Last 250 forecasts: cone {_pct(rec_recent)}. In the chart's window: "
                     f"cone {_pct(rec_w['cover'])} over {rec_w['n']:,}. Amber when the cone is more than "
                     f"3 points off its target."},
         {"label": "Risk", "value": f"±{sH:.1f} pts",
@@ -407,9 +428,11 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
                     "Momentum: whether it rose or fell more than 10% over one horizon."},
         {"label": "Trend", "value": f"{words['trend']} {fmt.num(words['trend_sigma'], 1, signed=True)}σ",
          "subtext": f"Ladder {words['ladder']} · {max(2, H // 2)}, {H}, {2 * H}, {4 * H} sessions",
-         # Coloured as the tape is: by the line on screen, so a score trending up is rose.
-         "color_class": "danger" if tr == 2 else "success" if tr == 0 else "neutral", "icon": "trending-up",
-         "tooltip": "Trend: the score's move over 63, 126 and 252 sessions, each in units of the move "
-                    "today's risk says is usual, averaged. Up past +0.5σ, down past −0.5σ. "
-                    "Ladder: how many of four horizons closed outside their own cone."},
+         # Read and coloured as the tape is: by the line on screen. Up is emerald.
+         "color_class": "success" if tr == 0 else "danger" if tr == 2 else "neutral",
+         "icon": {"up": "trending-up", "down": "trending-down"}.get(words["trend"], "move-horizontal"),
+         "tooltip": "Trend: the line's move on screen over 63, 126 and 252 sessions, each in units of the "
+                    "move today's risk says is usual, averaged. The axis is reversed, so up means the score "
+                    "fell. Up past +0.5σ, down past −0.5σ. Ladder: how many of four horizons closed "
+                    "above or below their own cone, on screen."},
     ]

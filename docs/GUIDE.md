@@ -163,11 +163,12 @@ q      ← q · exp(η · (miss − target))                   // settled every 
 |---|---|
 | **Cone** | 80% of closes H sessions on should land inside it. q is **learned**: a term for the risk regime and one for the trend state, each side separately (adaptive conformal inference), so no distribution is assumed |
 | **Landing band** | The cone drawn H sessions ago, at today's row. A score outside it is a miss |
-| **Touch levels** | The script's stops: the low and high the score should reach within H sessions 20% of the time, settled on the lowest and highest score of the horizon |
+| **Touch levels** | The script's stops: the upper and lower levels the line should reach within H sessions 20% of the time. On the reversed axis the upper one is the score's low and the lower one its high, each settled on the furthest the score went that way over the horizon |
 | **Surprise columns** | Solid when the score left the landing band; coloured when the trend backs the move, neutral when it does not |
 | **Colour** | Follows the line on screen, not the score's sign: emerald where the mood line went up the screen (the score fell), rose where it went down (the score rose). Columns, trend and ladder tapes, the Trend card and the touch levels alike. The rest of the app keeps emerald for a bullish score |
+| **Signs and words** | Read the screen, as the colours do: +, "up" and "above" are up the screen, where the line goes when the score falls. The pane's ticks, the surprise hover (−u), the TREND and LADDER words, the Trend card (−T) and the touch levels' names (upper, lower) all count that way. The engine's series keep the score's sign; levels on the mood chart stay in mood-score points |
 | **Tapes** | Trend (63/126/252 sessions, in σ) and the stretch ladder (H/2, H, 2H, 4H) above; risk (rank in its last 500) and risk momentum (over one horizon) below |
-| **Y-axis convention** | Reversed, as the Mood Score pane is: a score that fell draws its column upward |
+| **Y-axis convention** | Reversed, as the Mood Score pane is: a score that fell draws its column upward, and its ticks read + above zero |
 
 **What the adaptation changes.** The score is bounded at ±100 and crosses zero, so every move is a
 difference in points, never a log or a percentage. It has no open, high or low, so Garman-Klass has

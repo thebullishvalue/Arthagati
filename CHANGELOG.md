@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.13.3] — 2026-12-03
+### Changed
+- **Anumaan's signs and words read the screen, as its colours do.** +, "up" and "above" now mean up the
+  screen, where the mood line goes when the score falls; emerald is always up. The pane's ticks read +1 to
+  +3 above zero; the surprise hover is signed the same way; TREND says "up" for a falling score and its
+  σ is negated; the ladder counts horizons "above" and "below" their cone as drawn; the touch levels on the
+  mood chart are named "upper touch" (the score's low, emerald) and "lower touch" (its high, rose); and the
+  Touch levels, Record and Trend cards follow, the Trend card's arrow included. The engine's series keep
+  the score's sign, and the cone, touch and landing levels stay in mood-score points, since they are
+  positions on the mood axis. This replaces v2.13.2's note that the words kept the score's direction.
+
+---
+
 ## [v2.13.2] — 2026-12-03
 ### Changed
 - **Anumaan's colours follow the line on screen.** Emerald now means the mood line went up the screen
