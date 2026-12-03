@@ -165,6 +165,7 @@ q      ← q · exp(η · (miss − target))                   // settled every 
 | **Landing band** | The cone drawn H sessions ago, at today's row. A score outside it is a miss |
 | **Touch levels** | The script's stops: the low and high the score should reach within H sessions 20% of the time, settled on the lowest and highest score of the horizon |
 | **Surprise columns** | Solid when the score left the landing band; coloured when the trend backs the move, neutral when it does not |
+| **Colour** | Follows the line on screen, not the score's sign: emerald where the mood line went up the screen (the score fell), rose where it went down (the score rose). Columns, trend and ladder tapes, the Trend card and the touch levels alike. The rest of the app keeps emerald for a bullish score |
 | **Tapes** | Trend (63/126/252 sessions, in σ) and the stretch ladder (H/2, H, 2H, 4H) above; risk (rank in its last 500) and risk momentum (over one horizon) below |
 | **Y-axis convention** | Reversed, as the Mood Score pane is: a score that fell draws its column upward |
 

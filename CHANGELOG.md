@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.13.2] — 2026-12-03
+### Changed
+- **Anumaan's colours follow the line on screen.** Emerald now means the mood line went up the screen
+  (the score fell) and rose that it went down (the score rose): the surprise columns, the trend and
+  stretch-ladder tapes, the TREND label, the Trend card, and the two touch levels on the mood chart (the
+  low touch, higher on screen, is emerald). With the reversed axis, a column now also points the way of
+  its colour: emerald columns rise above zero, rose ones hang below. The words keep the score's own
+  direction ("trend up" is a rising score), and the rest of the app, WaveTrend included, keeps emerald
+  for a bullish score.
+
+---
+
 ## [v2.13.0] — 2026-12-03
 ### Removed
 - **MSF Spread.** The oscillator, its four components, the divergence triangles, the MSF Decomposition
