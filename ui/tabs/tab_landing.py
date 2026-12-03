@@ -77,14 +77,14 @@ from ui.components import (
 #: one baseline. Same call ``_OUTCOMES`` below already makes.
 _SYSTEM_PANELS = (
     ("mood", "MOOD", "The claim · valuation",
-     "Scores where the market sits against its own recent history, anchored to the PE "
+     "Scores where the market sits against its own history, anchored to the PE "
      "ratio and Earnings Yield, through five causal layers: decay-weighted rank "
-     "correlation, an entropy penalty on noisy inputs, a decay-weighted percentile, an "
-     "Ornstein-Uhlenbeck fit, and a Kalman filter. It moves AGAINST recent price by "
-     "construction — cheap scores high — so a falling score during a rally is the "
-     "instrument working, not failing.",
+     "correlation, an entropy penalty on noisy inputs, a decay-weighted percentile "
+     f"with a {PCT_HALF_LIFE // 252}-year memory, a fixed probit scale, and a Kalman "
+     "filter. It moves AGAINST recent price by construction — cheap scores high — so "
+     "a falling score during a rally is the instrument working, not failing.",
      (("Weights", f"Decay-Spearman · {CORR_HALF_LIFE}d half-life"),
-      ("Normalisation", "Ornstein-Uhlenbeck"),
+      ("Scale", f"Probit of PE's percentile · {PCT_HALF_LIFE // 252}y memory"),
       ("Filter", f"Kalman · {KALMAN_HALF_LIFE}d fading memory"))),
 
     ("anumaan", "ANUMAAN", "The range · learned cone",
@@ -115,7 +115,7 @@ _SYSTEM_PANELS = (
 #: wrapper to collapse.
 _OUTCOMES = (
     ("A valuation reading",
-     "Where the market sits against its own recent history, in fixed bands so that "
+     "Where the market sits against its own history, in fixed bands so that "
      "\u201cbullish\u201d means the same thing on every date, with a learned cone "
      "beside it that says how far the score can move, and how often that has held."),
     ("A measured edge",

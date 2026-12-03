@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.14.0] — 2026-12-03
+### Changed
+- **The Mood Score is now a fixed scale of PE's place in its own history.** Layer 4's Ornstein-Uhlenbeck
+  rescale is replaced by a probit: score = −30 · Φ⁻¹(percentile), so ±30 is one standard deviation and
+  ±60 two, and the score has the same meaning on every date. The OU rescale re-centred and re-stretched
+  the score at every checkpoint; measured on the reference sheet it cost correlation with forward NIFTY
+  returns in 19 of 20 years. OU is still fitted to the finished score, now in score points, and drives
+  only the forward projection and the OU cards (equilibrium in points, half-life).
+- **Valuation memory 1 year → 5 years** (`PCT_HALF_LIFE` 252 → 1260). With a one-year memory the score
+  read "PE against the past year" and behaved as an oscillator. The edge rises to a 4–5 year memory and is
+  flat beyond it; chosen walk-forward on past data only, long memory won at every origin from 2010 to
+  2024 and beat one year on the next two unseen years at 8 of 8.
+- **Bands ±20 / ±45 → ±30 / ±60**, one and two standard deviations of the new scale. At ±20/±45 the new
+  score would have called Very Bearish on 17.6% of days. On the PE anchor over 2006–2026: 10% Very
+  Bearish, 23% Bearish, 60% Neutral, 6% Bullish, 1% Very Bullish; mean forward 250-day NIFTY return
+  +6 / +4 / +11 / +38 / +64%.
+- **Profile records re-measured** on the reference sheet to 2026-12-03 (5,058 rows; holdout 2021-10-26
+  onward, 1,264 rows, validated at +20D, +60D and +125D; −PE baseline 0.624). Measured: holdout 0.456 →
+  0.640 on the same cut, dev 0.295 → 0.474. Every profile improves, and every one still reads "Edge
+  Confirmed" (p 0.005). Against the PE anchor alone (0.611 on that cut), averaged over 21 re-cuts of the
+  holdout blocks, every profile scores lower; see `config.py` and docs/GUIDE.md.
+### Fixed
+- **PE methodology break of 2021-03-31.** NSE moved NIFTY's PE to consolidated earnings that day: implied
+  earnings jumped 20.5% in a session, against a largest other daily move of 8.5% in twenty years. The
+  engine now scales the anchor's history before the break by the jump the sheet shows that day
+  (`PE_METHOD_BREAKS`), so the percentile compares like with like. Rows before the break score as before;
+  without the splice, the score after 2021 carried a bullish bias of about 17 points. PE shown elsewhere
+  in the app stays as the sheet has it.
+### Note
+- With predictors in the composite the score sits nearer zero than the anchor alone, because the anchor
+  carries half the weight and the predictors average toward the middle: on the Measured profile 85% of
+  days read Neutral, on Broad 91%.
+
+---
+
 ## [v2.13.4] — 2026-12-03
 ### Removed
 - **Anumaan's marks on the mood chart.** The dotted landing band, the forward cone from the last row and

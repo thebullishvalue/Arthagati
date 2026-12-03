@@ -121,8 +121,8 @@ def _state_cards(last) -> list[dict]:
         {"label": "OU half-life", "value": fmt.days(last.get("OU_Half_Life")),
          "subtext": "Time to revert halfway to equilibrium",
          "color_class": "neutral", "icon": "cpu"},
-        {"label": "OU equilibrium", "value": fmt.num(last.get("OU_Mu"), 3, signed=True),
-         "subtext": "Long-run mean, in the engine's own units",
+        {"label": "OU equilibrium", "value": fmt.num(last.get("OU_Mu"), 1, signed=True),
+         "subtext": "Where the score reverts to, in score points",
          "color_class": "neutral", "icon": "target"},
     ]
 
@@ -179,7 +179,7 @@ def _window_stats(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def render(mood_df, *, timeframes, mood_scale, ou_proj_days) -> None:
+def render(mood_df, *, timeframes, ou_proj_days) -> None:
     tf = st.session_state.get("tf_selected", "1Y")
     mask = sig.window(mood_df, timeframes, tf)
     df = mood_df.loc[mask].copy()
@@ -261,16 +261,15 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_days) -> None:
 
     last = df.iloc[-1]
 
-    # ── OU forward projection (maths unchanged) ───────────────────────────
+    # ── OU forward projection ─────────────────────────────────────────────
+    # The engine fits OU to the finished score, in score points (v2.14.0), so
+    # the expected path is E[x(t+n)] = μ + (x_now − μ) · exp(−θ · n).
     ou_theta = float(last.get("OU_Theta", 0.05))
     ou_mu = float(last.get("OU_Mu", 0.0))
-    ou_sigma = float(last.get("OU_Sigma", 1.0))
-    ou_std = ou_sigma / np.sqrt(2.0 * max(ou_theta, 1e-4))
     proj_dates = pd.date_range(start=last["DATE"], periods=ou_proj_days + 1, freq="D")[1:]
     proj_n = np.arange(1, ou_proj_days + 1, dtype=np.float64)
-    x_now = last["Mood_Score"] / mood_scale * max(ou_std, 1e-6) + ou_mu
-    proj_ou = ou_mu + (x_now - ou_mu) * np.exp(-ou_theta * proj_n)
-    proj_mood = np.clip((proj_ou - ou_mu) / max(ou_std, 1e-6) * mood_scale, -100, 100)
+    x_now = float(last["Mood_Score"])
+    proj_mood = np.clip(ou_mu + (x_now - ou_mu) * np.exp(-ou_theta * proj_n), -100, 100)
 
     fig.add_trace(go.Scatter(x=proj_dates, y=proj_mood, mode="lines",
                              name="OU projection",

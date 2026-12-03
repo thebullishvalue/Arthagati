@@ -19,6 +19,23 @@
 >   classification bands (±20, ±60), which remain fixed; it never applied to a
 >   diagnostic whose absolute scale carries no meaning.
 >
+> v2.14.0 changed three decisions in §2-C, §2-D and §6, on measurement
+> (reference sheet, 2006-2026; choices made walk-forward on past data only):
+>
+> - **§2-C memory.** `PCT_HALF_LIFE` 252 → 1260. The edge against forward
+>   NIFTY returns rises to a 4-5 year half-life and is flat beyond it; chosen
+>   on past data at every origin from 2010 to 2024, long memory beat 1 year on
+>   the next two unseen years at 8 of 8. The anchor is also spliced across
+>   NSE's 2021-03-31 move to consolidated earnings.
+> - **§2-D normalisation.** The OU rescale is replaced by a fixed probit of
+>   the composite percentile. "Quantile normalization destroys magnitude" does
+>   not apply here: Layer 3 already reduced PE to a percentile, so there was no
+>   magnitude left for Layer 4 to keep. The OU rescale's expanding estimates
+>   drifted within a year and cost correlation in 19 of 20 years. OU stays as
+>   a diagnostic (half-life, equilibrium, projection) fitted to the score.
+> - **§6 bands.** ±20/±45 → ±30/±60, one and two standard deviations of the
+>   probit scale.
+>
 > v2.13.0 removed the oscillator of §1 step 4 — MSF Spread, §2-F and its
 > pipeline in §4. Tested against NIFTY 50 forward returns on the 2021–2026
 > holdout, the composite scored −0.04 to +0.02 at 5 to 125 days and none of its
@@ -72,7 +89,7 @@ Every mathematical choice must serve one of these six steps. If a theory does no
 | Theory | What It Does | Verdict |
 |--------|-------------|---------|
 | Expanding rank | Percentile against full history | **v1.x** — 2005 data pollutes 2025 percentiles |
-| **Decay-weighted empirical CDF** | Recent history weighted more | ✅ **Adopted** — half-life `PCT_HALF_LIFE = 252` trading days |
+| **Decay-weighted empirical CDF** | Recent history weighted more | ✅ **Adopted** — half-life `PCT_HALF_LIFE = 1260` trading days (252 until v2.14.0) |
 | Kernel Density Estimation | Full distribution estimate | ⚠️ More than needed — percentile is the sufficient statistic |
 | Regime-conditional percentile | Percentile within detected regime | ⚠️ Requires regime detection first — circular dependency |
 
@@ -82,8 +99,8 @@ Every mathematical choice must serve one of these six steps. If a theory does no
 |--------|-------------|---------|
 | Global z-score | `(x − μ_all) / σ_all × 30` | **v1.x** — adding one point shifts all of history |
 | Expanding z-score | Running mean/std | Better, but still treats history equally |
-| **Ornstein-Uhlenbeck** | Mean-reverting diffusion model | ✅ **Adopted** — mood IS mean-reverting; OU gives natural units, equilibrium, reversion speed, and half-life |
-| Quantile normalization | Rank → uniform → normal | ❌ Destroys magnitude information |
+| Ornstein-Uhlenbeck | Mean-reverting diffusion model | **v2.3–v2.13** — its expanding estimates drift and reorder days; kept as a diagnostic |
+| **Quantile normalization** | Rank → uniform → normal | ✅ **Adopted v2.14.0** — the input is already a percentile (Layer 3), so no magnitude is lost; a fixed map cannot reorder days |
 
 ### E — Smoothing
 
@@ -148,7 +165,7 @@ Every mathematical choice must serve one of these six steps. If a theory does no
 | Exponential-decay Spearman | ✅ KEEP | Correlation | Replace static Pearson |
 | Shannon entropy (variable weighting) | ✅ KEEP | Weighting | Penalise noisy variables |
 | Adaptive percentile (decay ECDF) | ✅ KEEP | Positioning | Replace expanding rank |
-| Ornstein-Uhlenbeck estimation | ✅ KEEP | Normalization | Physics-based scaling + half-life diagnostic |
+| Ornstein-Uhlenbeck estimation | ✅ KEEP | Diagnostics ONLY (v2.14.0) | Half-life, equilibrium, forward projection |
 | Kalman filter (1D) | ✅ KEEP | Smoothing | Adaptive noise filtering |
 | Inverse-variance weighting | ✅ KEEP | MSF Oscillator | Replace fixed weights |
 | Adaptive regime threshold | ✅ KEEP | MSF Oscillator | Replace fixed 0.0033 |
@@ -199,15 +216,15 @@ Every mathematical choice must serve one of these six steps. If a theory does no
 ┌─────────────────────────────────────────────────────────────────────┐
 │           LAYER 3 — ADAPTIVE PERCENTILES                            │
 │  Decay-weighted empirical CDF                                       │
-│  Half-life: PCT_HALF_LIFE = 252 trading days (~1 year)             │
-│  "Where is PE today vs recent-ish history?" — not vs all-time      │
+│  Half-life: PCT_HALF_LIFE = 1260 trading days (~5 years)           │
+│  "Where is PE today vs its own history?" (spliced across breaks)   │
 └────────────────────────────┬────────────────────────────────────────┘
                              │
                              ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│           LAYER 4 — OU NORMALIZATION                                │
-│  Fit Ornstein-Uhlenbeck process: dx = θ(μ − x)dt + σdW            │
-│  score = (x − μ) / (σ / √2θ) × MOOD_SCALE  →  [−100, +100]       │
+│           LAYER 4 — PROBIT SCALE                                    │
+│  score = −MOOD_SCALE · probit((1 − composite) / 2)  →  [−100, +100] │
+│  OU fitted to the score as a diagnostic: dx = θ(μ − x)dt + σdW     │
 │  Diagnostics: half-life = ln(2)/θ,  equilibrium = μ               │
 └────────────────────────────┬────────────────────────────────────────┘
                              │
@@ -302,9 +319,9 @@ forward windows — the honest output is *Insufficient Data*, not a verdict.
 
 ---
 
-**Q: Why fixed mood classification thresholds (±20, ±60) instead of adaptive?**
+**Q: Why fixed mood classification thresholds (±30, ±60 since v2.14.0) instead of adaptive?**
 
-Stability. When a user sees "Bullish" today and "Bullish" yesterday, those labels should mean the same thing. Adaptive thresholds change the meaning of "Bullish" over time. The OU normalization already handles scale adaptation — the classification layer should remain stable.
+Stability. When a user sees "Bullish" today and "Bullish" yesterday, those labels should mean the same thing. Adaptive thresholds change the meaning of "Bullish" over time. The percentile in Layer 3 already places PE against its own history, and the probit scale gives the bands a fixed meaning: one and two standard deviations from the middle of that history.
 
 ---
 
