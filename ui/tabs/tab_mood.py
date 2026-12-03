@@ -40,11 +40,11 @@ price by construction (rho about -0.54 against the trailing 60-day return), and
 a reader who sees them apart reads a falling score during a rally as the engine
 being wrong. On one pane the relationship is the first thing visible.
 
-Mood Score and WaveTrend y-axes are REVERSED — bearish above the axis. The
-Anumaan pane is not: its columns keep the score's own sign, as in the script, so
-a score that rose draws a green column upward, under a line that moved down on
-screen. The NIFTY axis is NOT reversed: it is a price, and an inverted price
-axis is a trap.
+Mood Score, Anumaan and WaveTrend y-axes are REVERSED — bearish above the axis.
+That is the convention the signal panes share, so a reader tracking a single
+vertical does not have to flip their reading between rows: a score that fell
+draws its Anumaan column upward, under the line that rose on screen. The NIFTY
+axis is NOT reversed: it is a price, and an inverted price axis is a trap.
 """
 
 from __future__ import annotations
@@ -209,8 +209,7 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_days) -> None:
         f"and Anumaan's learned {ANUMAAN_COVER:.0f}% cone; under it, Anumaan's surprise "
         "pane (how far the score moved against what it was forecast to move, with its "
         "trend and risk tapes), and a WaveTrend on the score itself. Bearish is "
-        "plotted ABOVE the axis on the mood and WaveTrend panes; Anumaan's columns "
-        "keep the score's own sign, rising above zero.",
+        "plotted ABOVE the axis on every signal pane.",
         icon="activity",
     )
 
@@ -375,8 +374,8 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_days) -> None:
     fig.update_yaxes(autorange=True, row=1, col=1, secondary_y=True)
     if show_an:
         r_an = rows["anumaan"]
-        # Not reversed: the columns keep the score's own sign. Ticks only across
-        # the columns' range; the tapes beyond them carry their names, not a scale.
+        # Reversed like the mood axis above it. Ticks only across the columns'
+        # range; the tapes beyond them carry their names, not a scale.
         style_axes(fig, y_title="Anumaan \u03c3", y_range=anp.Y_RANGE, row=r_an, col=1)
         fig.update_yaxes(tickvals=anp.TICKS, ticktext=anp.TICK_TEXT, zeroline=True, row=r_an, col=1)
     if show_wt:
