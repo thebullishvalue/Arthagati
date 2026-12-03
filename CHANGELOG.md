@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.13.1] — 2026-12-03
+### Changed
+- **The Anumaan pane's axis is no longer reversed.** A score that rose draws a green column above zero
+  and one that fell a red column below, on the score's own sign, as in the script. The tapes keep their
+  places: trend and stretch ladder on top, risk and risk momentum underneath. The mood and WaveTrend
+  axes stay reversed, so under a rising score the line moves down the screen while its Anumaan column
+  rises.
+
+---
+
 ## [v2.13.0] — 2026-12-03
 ### Removed
 - **MSF Spread.** The oscillator, its four components, the divergence triangles, the MSF Decomposition

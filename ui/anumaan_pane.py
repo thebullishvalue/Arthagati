@@ -15,9 +15,10 @@ THE PANE, top to bottom on screen (as in the script)
     RISK            calm · normal · stressed, where risk stands in its last 500
     RISK MOMENTUM   thin · risk rising · steady · falling
 
-    The pane's axis is REVERSED, as the mood axis above it is: a score that
-    rose hangs below zero, so a column points the way the mood line moved.
-    Bearish stays above the axis on every signal pane of the stack.
+    The pane's axis is NOT reversed, unlike the mood axis above it: a score
+    that rose stands above zero in green, one that fell hangs below in red, as
+    in the script. The tapes keep the script's places too: trend and ladder on
+    top, risk and its momentum underneath.
 
 THE MOOD CHART
     The landing band (the cone drawn H sessions ago, at today's row), and from
@@ -46,7 +47,7 @@ from ui.theme import chart_color, panel_bg, _chart_theme
 CLIP = 3.5
 TAPE_Y, TAPE_H = 4.3, 0.40          # inner tapes: trend and risk
 OUT_Y, OUT_H = 5.15, 0.22           # outer tapes: ladder and risk momentum
-Y_RANGE = [5.6, -5.6]               # reversed: falling mood above the axis
+Y_RANGE = [-5.6, 5.6]               # not reversed: a rising score stands above zero
 TICKS = [-3, -2, -1, 0, 1, 2, 3]
 TICK_TEXT = ["−3", "−2", "−1", "0", "+1", "+2", "+3"]
 
@@ -208,13 +209,13 @@ def add_pane(fig: go.Figure, df: pd.DataFrame, row: int, *, span_ms: float) -> N
             mom_c.append(_rgba(P["neut"], A_FAINT))
 
     w = _widths(x)
-    # On the reversed axis negative y is UP the screen: trend and ladder on top,
-    # risk and its momentum underneath, as the script lays them out.
+    # Trend and ladder on top, risk and its momentum underneath, at the
+    # script's own y-values.
     for name, colors, centre, half in (
-        ("Tape · trend", trend_c, -TAPE_Y, TAPE_H),
-        ("Tape · stretch ladder", lad_c, -OUT_Y, OUT_H),
-        ("Tape · risk", risk_c, TAPE_Y, TAPE_H),
-        ("Tape · risk momentum", mom_c, OUT_Y, OUT_H),
+        ("Tape · trend", trend_c, TAPE_Y, TAPE_H),
+        ("Tape · stretch ladder", lad_c, OUT_Y, OUT_H),
+        ("Tape · risk", risk_c, -TAPE_Y, TAPE_H),
+        ("Tape · risk momentum", mom_c, -OUT_Y, OUT_H),
     ):
         fig.add_trace(go.Bar(
             x=x, y=np.full(len(x), 2.0 * half), base=centre - half, width=w, offset=0.0,
@@ -228,8 +229,8 @@ def add_pane(fig: go.Figure, df: pd.DataFrame, row: int, *, span_ms: float) -> N
     x_last = x.iloc[-1]
     xref, yref = _refs(fig, row)
     for y, text, colour in (
-        (-(TAPE_Y + OUT_Y) / 2.0, f"LADDER {words['ladder']}<br>TREND {words['trend']}", words["trend_ink"]),
-        ((TAPE_Y + OUT_Y) / 2.0, f"RISK {words['risk']}<br>MOMENTUM {words['momentum']}",
+        ((TAPE_Y + OUT_Y) / 2.0, f"LADDER {words['ladder']}<br>TREND {words['trend']}", words["trend_ink"]),
+        (-(TAPE_Y + OUT_Y) / 2.0, f"RISK {words['risk']}<br>MOMENTUM {words['momentum']}",
          P["gold"] if words["risk_hot"] else P["neut"]),
     ):
         fig.add_annotation(
