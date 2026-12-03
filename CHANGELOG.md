@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.13.4] — 2026-12-03
+### Removed
+- **Anumaan's marks on the mood chart.** The dotted landing band, the forward cone from the last row and
+  the upper and lower touch levels are no longer drawn over the Mood Score, and the "Landing band 80%"
+  legend entry goes with them. Anumaan is drawn in its own pane only, between the mood chart and
+  WaveTrend; the mood axis now fits the score, its 95% band and the OU projection alone. The cone and
+  touch levels are still computed, and still read as numbers in the Anumaan Reading strip.
+  `anumaan_pane.add_overlay` is removed, as nothing else called it.
+
+---
+
 ## [v2.13.3] — 2026-12-03
 ### Changed
 - **Anumaan's signs and words read the screen, as its colours do.** +, "up" and "above" now mean up the

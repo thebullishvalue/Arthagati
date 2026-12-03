@@ -18,8 +18,8 @@ ledger belongs at the end.
 The three-pane stack:
 
   Row 1 · Mood Score   Kalman-smoothed sentiment, 95% band, OU forward projection,
-                       with NIFTY on a second axis; Anumaan's landing band, and its
-                       forward cone and touch levels from the last row
+                       with NIFTY on a second axis. Anumaan draws nothing here: it
+                       has its own pane, and its levels are read in the strip below
   Row 2 · Anumaan      anumaan.pine on the Mood Score: the surprise against the
                        learned landing band, with the trend, ladder, risk and
                        risk-momentum tapes (ui/anumaan_pane.py)
@@ -205,9 +205,8 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_days) -> None:
     # ── 2 · ANCHOR ────────────────────────────────────────────────────────
     render_section_header(
         "Mood Score & Studies",
-        "The Kalman-smoothed score with its 95% band, its Ornstein-Uhlenbeck projection "
-        f"and Anumaan's learned {ANUMAAN_COVER:.0f}% cone; under it, Anumaan's surprise "
-        "pane (how far the score moved against what it was forecast to move, with its "
+        "The Kalman-smoothed score with its 95% band and its Ornstein-Uhlenbeck "
+        "projection; under it, Anumaan's surprise pane (how far the score moved against what it was forecast to move, with its "
         "trend and risk tapes), and a WaveTrend on the score itself. Bearish is "
         "plotted ABOVE the axis on every signal pane.",
         icon="activity",
@@ -283,10 +282,6 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_days) -> None:
         if c in df.columns:
             _yc.append(df[c].to_numpy())
     _yc.append(proj_mood)
-    # Anumaan on the score: the landing band, the forward cone, the touch levels.
-    if show_an:
-        _yc += anp.add_overlay(fig, df, H=ANUMAAN_H, cover=ANUMAAN_COVER,
-                               touch=ANUMAAN_TOUCH, row=1)
     _all = np.concatenate([c[np.isfinite(c)] for c in _yc])
     _lo, _hi = (float(_all.min()), float(_all.max())) if len(_all) else (-100.0, 100.0)
     _pad = max((_hi - _lo) * 0.08, 2.0)
@@ -397,7 +392,7 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_days) -> None:
         window=True,
         footer=f"{fmt.when(df['DATE'].iloc[0])} — {fmt.when(df['DATE'].iloc[-1])} · "
                f"{len(df):,} observations · Anumaan: {ANUMAAN_H}-session horizon, "
-               f"{ANUMAAN_COVER:.0f}% cone, {ANUMAAN_TOUCH:.0f}% touch levels.",
+               f"{ANUMAAN_COVER:.0f}% landing band.",
     )
 
     # ── 2b · ANUMAAN READING ─────────────────────────────────────────────

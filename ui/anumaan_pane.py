@@ -1,6 +1,6 @@
 """
-Arthagati — Anumaan, drawn: the pane under the mood chart, its marks on the
-mood chart, and the reading under both.
+Arthagati — Anumaan, drawn: the pane under the mood chart, and the reading
+under the stack. Nothing is drawn on the mood chart itself.
 
 The engine is core/anumaan.py (anumaan.pine v2.8 on the Mood Score); its series
 reach the view as ``AN_*`` columns of the mood frame. This module only draws
@@ -24,12 +24,8 @@ THE PANE, top to bottom on screen (as in the script)
     The tick labels, the surprise hover, the TREND and LADDER words and the
     Trend card count that way. The engine's own series keep the score's
     sign (u, T, ladUp, ladDn); they are negated or swapped only for display.
-    Levels on the mood chart (cone, touch levels, landing band) are
-    positions on its axis, so they stay in mood-score points.
-
-THE MOOD CHART
-    The landing band (the cone drawn H sessions ago, at today's row), and from
-    the last row the forward cone with its two touch levels.
+    The reading's cone and touch levels are mood-score levels, so they stay
+    in mood-score points.
 
 THE PALETTE, BY MEANING (the script's, in the app's colours)
     emerald / rose  direction ON SCREEN: emerald where the mood line went up
@@ -267,72 +263,6 @@ def _refs(fig: go.Figure, row: int) -> tuple[str, str]:
     return (sp.xaxis.plotly_name.replace("axis", ""), sp.yaxis.plotly_name.replace("axis", ""))
 
 
-# ── on the mood chart ───────────────────────────────────────────────────────
-def add_overlay(fig: go.Figure, df: pd.DataFrame, *, H: int, cover: float, touch: float,
-                row: int = 1) -> list[np.ndarray]:
-    """The landing band, and from the last row the forward cone and the touch
-    levels. Returns the y-values drawn, so the caller can fit the axis to them."""
-    an = columns_of(df)
-    P = palette()
-    x = df["DATE"]
-    drawn: list[np.ndarray] = []
-
-    # THE LANDING BAND: the cone drawn H sessions ago, at today's row. A score
-    # outside it is a miss, and the column under it is solid. Dotted: the
-    # index on this pane's second axis is a solid line in the same neutral.
-    # (Scatter, not Scattergl: WebGL lines do not take a dash.)
-    for col, show in (("landUp", True), ("landDn", False)):
-        y = np.clip(an[col].to_numpy(dtype=float), -100.0, 100.0)
-        drawn.append(y)
-        fig.add_trace(go.Scatter(
-            x=x, y=y, mode="lines", name=f"Landing band {cover:.0f}%",
-            legendgroup="an-land", showlegend=show,
-            line=dict(color=_rgba(P["cone"], 0.6), width=1, dash="dot"),
-            hoverinfo="skip",
-        ), row=row, col=1, secondary_y=False)
-
-    last = an.iloc[-1]
-    sig, qU, qD = float(last["sig"]), float(last["qU"]), float(last["qD"])
-    if not (np.isfinite(sig) and np.isfinite(qU) and np.isfinite(qD)):
-        return drawn
-    m0 = float(df["Mood_Score"].iloc[-1])
-    d0 = pd.Timestamp(x.iloc[-1])
-    steps = pd.bdate_range(d0 + pd.offsets.BDay(1), periods=H)
-    cx = [d0] + list(steps)
-    root = np.sqrt(np.arange(H + 1, dtype=float))
-
-    # THE FORWARD CONE: an open outline, no fill. Present, not focal.
-    for q, sign in ((qU, 1.0), (qD, -1.0)):
-        y = np.clip(m0 + sign * q * sig * root, -100.0, 100.0)
-        drawn.append(y)
-        fig.add_trace(go.Scatter(
-            x=cx, y=y, mode="lines", line=dict(color=_rgba(P["cone"], 0.7), width=1),
-            hoverinfo="skip", showlegend=False,
-        ), row=row, col=1, secondary_y=False)
-
-    # THE TOUCH LEVELS: thin dashes across the cone, keeping their side's
-    # colour, named in small neutral text just past its far end, clear of the
-    # cone's own edges. Named by where they sit on screen: on the reversed
-    # axis the score's low touch is the upper one.
-    lo = float(np.clip(last["touchLo"], -100.0, 100.0))
-    hi = float(np.clip(last["touchHi"], -100.0, 100.0))
-    for y, colour, label in ((lo, P["dn"], "upper touch"), (hi, P["up"], "lower touch")):
-        if not np.isfinite(y):
-            continue
-        drawn.append(np.array([y]))
-        fig.add_trace(go.Scatter(
-            x=[cx[0], cx[-1]], y=[y, y], mode="lines",
-            line=dict(color=_rgba(colour, 0.6), width=1, dash="dash"),
-            hoverinfo="skip", showlegend=False,
-        ), row=row, col=1, secondary_y=False)
-        fig.add_annotation(
-            x=cx[-1], y=y, xref="x", yref="y", text=f"{label} {y:+.1f}", showarrow=False,
-            xanchor="left", yanchor="middle", xshift=4,
-            font=dict(size=9, color=_rgba(P["cone"], 0.9), family="JetBrains Mono, monospace"),
-        )
-    return drawn
-
-
 # ── words ───────────────────────────────────────────────────────────────────
 def reading_words(last: pd.Series) -> dict:
     """What each tape says on one row, in the script's words, read off the
@@ -404,7 +334,7 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
                     f"lands inside {cover:.0f}% of the time on this series. It is a range, not a target."},
         {"label": f"Touch levels · {touch:.0f}%",
          "value": f"{fmt.num(tlo, 1, signed=True)} / {fmt.num(thi, 1, signed=True)}",
-         "subtext": f"Upper / lower on screen, each reached within {H} sessions "
+         "subtext": f"Upper / lower on the mood axis, each reached within {H} sessions "
                     f"{touch:.0f}% of the time",
          "color_class": "neutral", "icon": "move-horizontal",
          "tooltip": "anumaan.pine's long and short stops. The axis is reversed, so the upper level is "
@@ -434,5 +364,5 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
          "tooltip": "Trend: the line's move on screen over 63, 126 and 252 sessions, each in units of the "
                     "move today's risk says is usual, averaged. The axis is reversed, so up means the score "
                     "fell. Up past +0.5σ, down past −0.5σ. Ladder: how many of four horizons closed "
-                    "above or below their own cone, on screen."},
+                    "outside their own cone, counted above or below as the reversed axis draws it."},
     ]
