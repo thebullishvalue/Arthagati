@@ -24,8 +24,12 @@ THE MOOD CHART
     the last row the forward cone with its two touch levels.
 
 THE PALETTE, BY MEANING (the script's, in the app's colours)
-    emerald / rose  direction: bright for the short horizon (columns, ladder),
-                    deep for the trend tape
+    emerald / rose  direction ON SCREEN: emerald where the mood line went up
+                    the screen (the score fell), rose where it went down (the
+                    score rose). The mood axis is reversed, so this is the
+                    script's green-up / red-down mirrored. Bright for the
+                    short horizon (columns, ladder), deep for the trend tape.
+                    The rest of the app keeps emerald for a bullish score.
     slate           no direction, no reading; also the cone family
     amber           risk, and only risk. Calm is the absence of amber.
     One transparency ladder, so the same strength means the same thing:
@@ -91,9 +95,14 @@ def _ramp(x, x0, x1, a0, a1):
 
 
 def palette() -> dict:
-    """The script's palette in the active appearance's colours."""
+    """The script's palette in the active appearance's colours.
+
+    ``up`` and ``dn`` are the SCORE's direction. Their colours follow the line
+    on screen: on the reversed mood axis a score that rose moved down, so it
+    takes rose, and one that fell moved up and takes emerald.
+    """
     bg = panel_bg()
-    up, dn = chart_color("emerald"), chart_color("rose")
+    up, dn = chart_color("rose"), chart_color("emerald")
     return dict(
         up=up, dn=dn,
         # The same direction on the long horizon: deeper, toward the ground.
@@ -398,7 +407,8 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
                     "Momentum: whether it rose or fell more than 10% over one horizon."},
         {"label": "Trend", "value": f"{words['trend']} {fmt.num(words['trend_sigma'], 1, signed=True)}σ",
          "subtext": f"Ladder {words['ladder']} · {max(2, H // 2)}, {H}, {2 * H}, {4 * H} sessions",
-         "color_class": "success" if tr == 2 else "danger" if tr == 0 else "neutral", "icon": "trending-up",
+         # Coloured as the tape is: by the line on screen, so a score trending up is rose.
+         "color_class": "danger" if tr == 2 else "success" if tr == 0 else "neutral", "icon": "trending-up",
          "tooltip": "Trend: the score's move over 63, 126 and 252 sessions, each in units of the move "
                     "today's risk says is usual, averaged. Up past +0.5σ, down past −0.5σ. "
                     "Ladder: how many of four horizons closed outside their own cone."},
