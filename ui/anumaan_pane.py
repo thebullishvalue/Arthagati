@@ -6,18 +6,20 @@ The engine is core/anumaan.py (anumaan.pine v2.8 on the Mood Score); its series
 reach the view as ``AN_*`` columns of the mood frame. This module only draws
 them, in the script's grammar:
 
-THE PANE, top to bottom on screen (as in the script)
-    STRETCH LADDER  thin · how many of four horizons closed outside their cone
-    TREND           the move over a quarter, a half and a year, in σ
+THE PANE, top to bottom on screen (the script's, mirrored)
+    RISK MOMENTUM   thin · risk rising · steady · falling
+    RISK            calm · normal · stressed, where risk stands in its last 500
     landing band    the learned edges the surprise is judged against
     SURPRISE        the H-session move ÷ the move forecast H sessions ago;
                     solid when the score left the landing band
-    RISK            calm · normal · stressed, where risk stands in its last 500
-    RISK MOMENTUM   thin · risk rising · steady · falling
+    TREND           the move over a quarter, a half and a year, in σ
+    STRETCH LADDER  thin · how many of four horizons closed outside their cone
 
     The pane's axis is REVERSED, as the mood axis above it is: a score that
     rose hangs below zero, so a column points the way the mood line moved.
-    Bearish stays above the axis on every signal pane of the stack.
+    Bearish stays above the axis on every signal pane of the stack. The tapes
+    keep the script's y-values and flip with the axis too, so the direction
+    tapes sit on the side a rising score's columns hang toward.
 
 THE MOOD CHART
     The landing band (the cone drawn H sessions ago, at today's row), and from
@@ -208,13 +210,15 @@ def add_pane(fig: go.Figure, df: pd.DataFrame, row: int, *, span_ms: float) -> N
             mom_c.append(_rgba(P["neut"], A_FAINT))
 
     w = _widths(x)
-    # On the reversed axis negative y is UP the screen: trend and ladder on top,
-    # risk and its momentum underneath, as the script lays them out.
+    # The tapes keep the script's y-values, trend and ladder on the positive
+    # side and risk and its momentum on the negative, and so flip with the axis
+    # as the columns do: on the reversed pane risk sits on top and trend
+    # underneath. The whole pane is the script's, mirrored.
     for name, colors, centre, half in (
-        ("Tape · trend", trend_c, -TAPE_Y, TAPE_H),
-        ("Tape · stretch ladder", lad_c, -OUT_Y, OUT_H),
-        ("Tape · risk", risk_c, TAPE_Y, TAPE_H),
-        ("Tape · risk momentum", mom_c, OUT_Y, OUT_H),
+        ("Tape · trend", trend_c, TAPE_Y, TAPE_H),
+        ("Tape · stretch ladder", lad_c, OUT_Y, OUT_H),
+        ("Tape · risk", risk_c, -TAPE_Y, TAPE_H),
+        ("Tape · risk momentum", mom_c, -OUT_Y, OUT_H),
     ):
         fig.add_trace(go.Bar(
             x=x, y=np.full(len(x), 2.0 * half), base=centre - half, width=w, offset=0.0,
@@ -222,14 +226,15 @@ def add_pane(fig: go.Figure, df: pd.DataFrame, row: int, *, span_ms: float) -> N
             name=name, hoverinfo="skip", showlegend=False,
         ), row=row, col=1)
 
-    # The tapes' names, right of the last row: what each says now.
+    # The tapes' names, right of the last row: what each says now, each line
+    # level with its own tape (outer tapes outermost).
     last = an.iloc[-1]
     words = reading_words(last)
     x_last = x.iloc[-1]
     xref, yref = _refs(fig, row)
     for y, text, colour in (
-        (-(TAPE_Y + OUT_Y) / 2.0, f"LADDER {words['ladder']}<br>TREND {words['trend']}", words["trend_ink"]),
-        ((TAPE_Y + OUT_Y) / 2.0, f"RISK {words['risk']}<br>MOMENTUM {words['momentum']}",
+        ((TAPE_Y + OUT_Y) / 2.0, f"TREND {words['trend']}<br>LADDER {words['ladder']}", words["trend_ink"]),
+        (-(TAPE_Y + OUT_Y) / 2.0, f"MOMENTUM {words['momentum']}<br>RISK {words['risk']}",
          P["gold"] if words["risk_hot"] else P["neut"]),
     ):
         fig.add_annotation(

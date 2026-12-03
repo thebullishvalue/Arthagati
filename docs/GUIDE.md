@@ -204,8 +204,8 @@ q      ← q · exp(η · (miss − target))                   // settled every 
 | **Landing band** | The cone drawn H sessions ago, at today's row. A score outside it is a miss |
 | **Touch levels** | The script's stops: the low and high the score should reach within H sessions 20% of the time, settled on the lowest and highest score of the horizon |
 | **Surprise columns** | Solid when the score left the landing band; coloured when the trend backs the move, neutral when it does not |
-| **Tapes** | Trend (63/126/252 sessions, in σ) and the stretch ladder (H/2, H, 2H, 4H) above; risk (rank in its last 500) and risk momentum (over one horizon) below |
-| **Y-axis convention** | Reversed, as the Mood Score pane is: a score that fell draws its column upward |
+| **Tapes** | Risk momentum (over one horizon) and risk (rank in its last 500) above; trend (63/126/252 sessions, in σ) and the stretch ladder (H/2, H, 2H, 4H) below |
+| **Y-axis convention** | Reversed, as the Mood Score pane is: a score that fell draws its column upward. The tapes keep the script's y-values and flip with it, so the pane is the script's mirrored |
 
 **What the adaptation changes.** The score is bounded at ±100 and crosses zero, so every move is a
 difference in points, never a log or a percentage. It has no open, high or low, so Garman-Klass has
