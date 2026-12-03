@@ -10,17 +10,12 @@ Reading order — the house convention every page follows:
             how far it can go, and was that    Anumaan Reading
             true here?
   3 STATE   what the window contains           Window Statistics
-  4 DETAIL  what the oscillator is made of     MSF Decomposition
-  5 EVENTS  what it has fired                  Signal Log
+  4 EVENTS  what it has fired                  Signal Log
 
-Window statistics and the MSF decomposition are ADJACENT on purpose: the
-statistics table's last row is the MSF spread, and the decomposition breaks
-that exact number into its four components. A number and its explanation
-cannot have an unrelated block between them, which is where the signal log
-used to sit. The log closes the page instead — it is a dated ledger rather
-than a summary, and a ledger belongs at the end.
+The log closes the page: it is a dated ledger rather than a summary, and a
+ledger belongs at the end.
 
-The four-pane stack:
+The three-pane stack:
 
   Row 1 · Mood Score   Kalman-smoothed sentiment, 95% band, OU forward projection,
                        with NIFTY on a second axis; Anumaan's landing band, and its
@@ -28,13 +23,16 @@ The four-pane stack:
   Row 2 · Anumaan      anumaan.pine on the Mood Score: the surprise against the
                        learned landing band, with the trend, ladder, risk and
                        risk-momentum tapes (ui/anumaan_pane.py)
-  Row 3 · MSF Spread   Four-component oscillator, OB/OS zones, divergence marks
-  Row 4 · WaveTrend    LazyBear oscillator on the Mood Score itself, crossovers
+  Row 3 · WaveTrend    LazyBear oscillator on the Mood Score itself, crossovers
 
 Anumaan sits directly under the score because it is ABOUT the score: its
 columns are the score's own move, measured against what it was forecast to
-move. MSF and WaveTrend are oscillators built from it and from the index, and
-follow it.
+move. WaveTrend is an oscillator built from the score, and follows it.
+
+MSF Spread was removed in v2.13.0. Tested against NIFTY 50 forward returns on
+the 2021-2026 holdout, the composite scored -0.04 to +0.02 (p 0.31 to 0.56) at
+5 to 125 days, and none of its four components survived a multiple-testing
+correction, alone or beyond the Mood Score.
 
 The index rides on the mood pane's secondary axis rather than on a chart of its
 own. The two belong together: the score is anchored to PE, so it moves AGAINST
@@ -58,9 +56,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from config import (
-    ANUMAAN_COVER, ANUMAAN_H, ANUMAAN_TOUCH,
-    MSF_OB_LEVEL_1, MSF_OB_LEVEL_2, MSF_OS_LEVEL_1, MSF_OS_LEVEL_2,
-    MSF_SIGNAL_Y, WT_OB_LEVEL_1, WT_OB_LEVEL_2,
+    ANUMAAN_COVER, ANUMAAN_H, ANUMAAN_TOUCH, WT_OB_LEVEL_1, WT_OB_LEVEL_2,
 )
 from ui import anumaan_pane as anp
 from ui import format as fmt
@@ -78,14 +74,14 @@ from ui.theme import (
     style_secondary_axis,
 )
 
-_TRI = 9  # marker size, shared by divergence and crossover glyphs
+_TRI = 9  # marker size of the crossover glyphs
 
 #: The stack, by pane count: row heights, figure height, gap between rows.
-#: The mood pane keeps about the height it had in the three-pane stack.
+#: The mood pane keeps about the same height whichever panes sit under it.
 _STACK = {
+    1: ([1.0], 440, 0.0),
     2: ([0.65, 0.35], 560, 0.06),
-    3: ([0.50, 0.25, 0.25], 760, 0.045),
-    4: ([0.40, 0.22, 0.19, 0.19], 960, 0.035),
+    3: ([0.48, 0.28, 0.24], 780, 0.045),
 }
 #: ui.signals speaks in semantic tones; the card system speaks in CSS
 #: modifier names. One table translates, so neither has to know the other.
@@ -131,8 +127,8 @@ def _state_cards(last) -> list[dict]:
     ]
 
 
-def _signal_log(df: pd.DataFrame, msf: pd.DataFrame, limit: int = 14) -> pd.DataFrame:
-    """Divergences and crossovers as a dated list, newest first.
+def _signal_log(df: pd.DataFrame, limit: int = 14) -> pd.DataFrame:
+    """WaveTrend crossovers as a dated list, newest first.
 
     The panes above draw these as triangles the reader has to hunt for across
     an 800px stack. The log is the same events with the state at the time,
@@ -141,10 +137,6 @@ def _signal_log(df: pd.DataFrame, msf: pd.DataFrame, limit: int = 14) -> pd.Data
     about how many there are.
     """
     events: list[tuple[int, str, str]] = []
-    spread = pd.Series(msf["msf_spread"].to_numpy(), index=df.index)
-    bull, bear = sig.msf_divergences(df["Mood_Score"], spread)
-    events += [(i, "MSF divergence", "Bullish") for i in bull]
-    events += [(i, "MSF divergence", "Bearish") for i in bear]
     if "WT1" in df.columns and "WT2" in df.columns:
         g, r = sig.wt_crossovers(df["WT1"].to_numpy(dtype=float),
                                  df["WT2"].to_numpy(dtype=float))
@@ -162,7 +154,7 @@ def _signal_log(df: pd.DataFrame, msf: pd.DataFrame, limit: int = 14) -> pd.Data
     } for i, kind, direction in events[:limit]])
 
 
-def _window_stats(df: pd.DataFrame, msf: pd.DataFrame) -> pd.DataFrame:
+def _window_stats(df: pd.DataFrame) -> pd.DataFrame:
     """Window statistics as a table, not four metric cards.
 
     Four cards for four related statistics of one series is a KPI strip that
@@ -171,8 +163,7 @@ def _window_stats(df: pd.DataFrame, msf: pd.DataFrame) -> pd.DataFrame:
     """
     dates = df["DATE"].to_numpy()
     rows = []
-    for label, arr in (("Mood Score", df["Mood_Score"].to_numpy(dtype=float)),
-                       ("MSF Spread", msf["msf_spread"].to_numpy(dtype=float))):
+    for label, arr in (("Mood Score", df["Mood_Score"].to_numpy(dtype=float)),):
         finite = np.isfinite(arr)
         if not finite.any() or len(arr) != len(dates):
             continue
@@ -188,32 +179,15 @@ def _window_stats(df: pd.DataFrame, msf: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _msf_components(msf: pd.DataFrame, idx: int) -> pd.DataFrame:
-    rows = []
-    for name, label in (("momentum", "Momentum"), ("structure", "Structure"),
-                        ("regime", "Regime"), ("flow", "Flow")):
-        if name not in msf.columns:
-            continue
-        rows.append({
-            "Component": label,
-            "Now": float(msf[name].iloc[idx]),
-            "Window mean": float(msf[name].mean()),
-            "Window sigma": float(msf[name].std()),
-        })
-    return pd.DataFrame(rows)
-
-
-def render(mood_df, msf_df, *, timeframes, mood_scale, ou_proj_days) -> None:
+def render(mood_df, *, timeframes, mood_scale, ou_proj_days) -> None:
     tf = st.session_state.get("tf_selected", "1Y")
     mask = sig.window(mood_df, timeframes, tf)
     df = mood_df.loc[mask].copy()
-    msf_filtered = msf_df.loc[mask.to_numpy()].copy()
 
     # A very short window — a fresh sheet, or a window over a holiday break —
     # still needs enough points to draw.
     if len(df) < 2:
         df = mood_df.tail(min(len(mood_df), 30)).copy()
-        msf_filtered = msf_df.tail(len(df)).copy()
 
     last_row = mood_df.iloc[-1]
 
@@ -234,9 +208,8 @@ def render(mood_df, msf_df, *, timeframes, mood_scale, ou_proj_days) -> None:
         "The Kalman-smoothed score with its 95% band, its Ornstein-Uhlenbeck projection "
         f"and Anumaan's learned {ANUMAAN_COVER:.0f}% cone; under it, Anumaan's surprise "
         "pane (how far the score moved against what it was forecast to move, with its "
-        "trend and risk tapes), the oscillator that confirms or contradicts it, and a "
-        "WaveTrend on the score itself. Bearish is plotted ABOVE the axis on every "
-        "signal pane.",
+        "trend and risk tapes), and a WaveTrend on the score itself. Bearish is "
+        "plotted ABOVE the axis on every signal pane.",
         icon="activity",
     )
 
@@ -247,12 +220,12 @@ def render(mood_df, msf_df, *, timeframes, mood_scale, ou_proj_days) -> None:
 
     show_wt = "WT1" in df.columns and "WT2" in df.columns
     show_an = anp.available(df)
-    accent, slate, brass = chart_color("accent"), chart_color("slate"), chart_color("amber")
+    accent, brass = chart_color("accent"), chart_color("amber")
     long_c, short_c = chart_color("emerald"), chart_color("rose")
 
     # The panes, in order. Anumaan directly under the score it reads, then the
-    # oscillators. Row 1 carries a secondary axis for the index; the others do not.
-    panes = ["mood"] + (["anumaan"] if show_an else []) + ["msf"] + (["wt"] if show_wt else [])
+    # oscillator. Row 1 carries a secondary axis for the index; the others do not.
+    panes = ["mood"] + (["anumaan"] if show_an else []) + (["wt"] if show_wt else [])
     rows = {name: i + 1 for i, name in enumerate(panes)}
     heights, height, spacing = _STACK[len(panes)]
     fig = make_subplots(rows=len(panes), cols=1, shared_xaxes=True,
@@ -326,39 +299,7 @@ def render(mood_df, msf_df, *, timeframes, mood_scale, ou_proj_days) -> None:
         _span = (pd.Timestamp(proj_dates[-1]) - pd.Timestamp(df["DATE"].iloc[0])).total_seconds() * 1000.0
         anp.add_pane(fig, df, rows["anumaan"], span_ms=_span)
 
-    # ── Row 3 · MSF Spread ────────────────────────────────────────────────
-    r_msf = rows["msf"]
-    msf_values = msf_filtered["msf_spread"].to_numpy()
-    fig.add_trace(go.Scattergl(x=df["DATE"], y=msf_values, mode="lines",
-                               name="MSF Spread", line=dict(color=slate, width=1.4)),
-                  row=r_msf, col=1)
-    fig.add_hline(y=0, line_color=grid_rgba(0.11), line_width=1, row=r_msf, col=1)
-    for lvl, colour, dash in (
-        (MSF_OB_LEVEL_1, chart_rgba("rose", 0.40), "solid"),
-        (MSF_OS_LEVEL_1, chart_rgba("emerald", 0.40), "solid"),
-        (MSF_OB_LEVEL_2, chart_rgba("rose", 0.22), "dot"),
-        (MSF_OS_LEVEL_2, chart_rgba("emerald", 0.22), "dot"),
-    ):
-        fig.add_hline(y=lvl, line_color=colour, line_width=1, line_dash=dash, row=r_msf, col=1)
-
-    bull_idx, bear_idx = sig.msf_divergences(
-        df["Mood_Score"], pd.Series(msf_values, index=df.index))
-    for idxs, y, symb, colour, name in (
-        (bear_idx, +MSF_SIGNAL_Y, "triangle-down", short_c, "Bearish divergence"),
-        (bull_idx, -MSF_SIGNAL_Y, "triangle-up", long_c, "Bullish divergence"),
-    ):
-        if len(idxs):
-            fig.add_trace(go.Scatter(
-                x=df["DATE"].iloc[idxs], y=[y] * len(idxs), mode="markers", name=name,
-                marker=dict(symbol=symb, size=_TRI, color=colour),
-                hoverinfo="skip", showlegend=False), row=r_msf, col=1)
-
-    _fin = msf_values[np.isfinite(msf_values)]
-    _mlo = min(float(_fin.min()), MSF_OS_LEVEL_1 - 0.5) if len(_fin) else MSF_OS_LEVEL_1 - 0.5
-    _mhi = max(float(_fin.max()), MSF_OB_LEVEL_1 + 0.5) if len(_fin) else MSF_OB_LEVEL_1 + 0.5
-    _mpad = max((_mhi - _mlo) * 0.05, 0.5)
-
-    # ── Row 4 · WaveTrend ─────────────────────────────────────────────────
+    # ── Row 3 · WaveTrend ─────────────────────────────────────────────────
     wt_lo = wt_hi = 0.0
     if show_wt:
         r_wt = rows["wt"]
@@ -437,7 +378,6 @@ def render(mood_df, msf_df, *, timeframes, mood_scale, ou_proj_days) -> None:
         # range; the tapes beyond them carry their names, not a scale.
         style_axes(fig, y_title="Anumaan \u03c3", y_range=anp.Y_RANGE, row=r_an, col=1)
         fig.update_yaxes(tickvals=anp.TICKS, ticktext=anp.TICK_TEXT, zeroline=True, row=r_an, col=1)
-    style_axes(fig, y_title="MSF", y_range=[_mlo - _mpad, _mhi + _mpad], row=r_msf, col=1)
     if show_wt:
         style_axes(fig, y_title="WaveTrend", y_range=[wt_hi, wt_lo], row=r_wt, col=1)
 
@@ -457,15 +397,13 @@ def render(mood_df, msf_df, *, timeframes, mood_scale, ou_proj_days) -> None:
         window=True,
         footer=f"{fmt.when(df['DATE'].iloc[0])} — {fmt.when(df['DATE'].iloc[-1])} · "
                f"{len(df):,} observations · Anumaan: {ANUMAAN_H}-session horizon, "
-               f"{ANUMAAN_COVER:.0f}% cone, {ANUMAAN_TOUCH:.0f}% touch levels · MSF bands fixed at "
-               f"±{MSF_OB_LEVEL_1:.0f} and ±{MSF_OB_LEVEL_2:.0f}.",
+               f"{ANUMAAN_COVER:.0f}% cone, {ANUMAAN_TOUCH:.0f}% touch levels.",
     )
 
     # ── 2b · ANUMAAN READING ─────────────────────────────────────────────
     # The script's table as a strip: what the cone and the tapes say now, and
     # beside them this series' own record of having been right. Next to the
-    # chart it reads, before the window statistics, which keep their place
-    # beside the MSF decomposition they lead into.
+    # chart it reads, before the window statistics.
     if anp.available(mood_df):
         render_section_header(
             "Anumaan Reading",
@@ -483,45 +421,29 @@ def render(mood_df, msf_df, *, timeframes, mood_scale, ou_proj_days) -> None:
     # ── 3 · STATE ─────────────────────────────────────────────────────────
     render_section_header(
         "Window Statistics",
-        "Both series over the selected window, with the date each extreme was set.",
+        "The score over the selected window, with the date each extreme was set.",
         icon="bar-chart",
         accent="cyan",
     )
     render_table_panel(
-        _window_stats(df, msf_filtered), key="mood-stats",
+        _window_stats(df), key="mood-stats",
         label_col="Series", sign_color_cols={"Last", "High", "Low", "Mean"},
         col_precision={"Last": 2, "High": 2, "Low": 2, "Mean": 2, "Sigma": 2},
         max_height=160,
     )
 
-    # ── 4 · DETAIL ────────────────────────────────────────────────────────
-    render_section_header(
-        "MSF Decomposition",
-        "What the oscillator is currently made of. Weights are inverse-variance and "
-        "auto-calibrated, so a component with no variance is excluded rather than "
-        "capturing all of the weight.",
-        icon="layers",
-        accent="violet",
-    )
-    idx = min(len(msf_filtered) - 1, len(df) - 1)
-    render_table_panel(
-        _msf_components(msf_filtered, idx), key="mood-msf-parts",
-        label_col="Component", sign_color_cols={"Now", "Window mean"},
-        precision=2, max_height=180,
-    )
-
-    # ── 5 · EVENTS ────────────────────────────────────────────────────────
+    # ── 4 · EVENTS ────────────────────────────────────────────────────────
     render_section_header(
         "Signal Log",
-        "The divergence and crossover events the stack above marks with triangles, "
-        "as a dated ledger. The chart says where a signal is; the log says what "
+        "The WaveTrend crossovers the stack above marks with triangles, as a dated "
+        "ledger. The chart says where a signal is; the log says what "
         "it was, and what the market looked like at the time.",
         icon="layers",
         accent="emerald",
     )
-    log = _signal_log(df, msf_filtered)
+    log = _signal_log(df)
     if log.empty:
-        render_note("No divergences or crossovers in this window. Both are sparse by "
+        render_note("No WaveTrend crossovers in this window. They are sparse by "
                     "construction \u2014 widen the window on the panel above to look "
                     "further back.")
     else:

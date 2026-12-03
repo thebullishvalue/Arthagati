@@ -40,8 +40,8 @@ from config import (
     CORR_HALF_LIFE,
     CORR_REBALANCE_PERIOD,
     KALMAN_HALF_LIFE,
-    MSF_OB_LEVEL_1,
-    MSF_OB_LEVEL_2,
+    ANUMAAN_COVER,
+    ANUMAAN_H,
     PCT_HALF_LIFE,
     PREDICTOR_PROFILES,
     PROFILE_MEASUREMENT_CONTEXT,
@@ -62,9 +62,10 @@ from ui.components import (
 #: panels cannot drift apart in structure the way three hand-written HTML
 #: blocks would.
 #:
-#: The order is the order of the argument: MOOD makes the claim, MSF says
-#: whether to believe it, PRECEDENT checks both against history without
-#: depending on either being right.
+#: The order is the order of the argument: MOOD makes the claim, ANUMAAN
+#: says how far it can move and how often that range has held, PRECEDENT
+#: checks the claim against history without depending on the engine being
+#: right.
 #:
 #: Rendered as ONE grid of plain divs, not three ``panel()`` containers. These
 #: are static text: they gain nothing from a Streamlit container and lose
@@ -86,15 +87,15 @@ _SYSTEM_PANELS = (
       ("Normalisation", "Ornstein-Uhlenbeck"),
       ("Filter", f"Kalman · {KALMAN_HALF_LIFE}d fading memory"))),
 
-    ("msf", "MSF", "The confirmation · oscillator",
-     "Four components — momentum, structure, regime and flow — blended by inverse "
-     "variance and auto-calibrated, built to be independent of the score above. That "
-     "independence is the point: when the two disagree, the disagreement is "
-     "information rather than an error, and it is the reason to read the valuation "
-     "score as a level rather than as a trigger.",
-     (("Components", "Momentum · Structure · Regime · Flow"),
-      ("Weights", "Inverse-variance, auto-calibrated"),
-      ("Bands", f"±{MSF_OB_LEVEL_2:.0f} / ±{MSF_OB_LEVEL_1:.0f}, fixed"))),
+    ("anumaan", "ANUMAAN", "The range · learned cone",
+     "anumaan.pine on the Mood Score. It forecasts how far the score can move over "
+     f"the next {ANUMAAN_H} sessions as an {ANUMAAN_COVER:.0f}% cone, learns the cone's "
+     "width from its own misses rather than assuming it, and keeps the record of how "
+     "often the score landed inside. It does not call direction: the cone is a range, "
+     "and the surprise against it is measured, not predicted.",
+     (("Horizon", f"{ANUMAAN_H} sessions"),
+      ("Cone", f"{ANUMAAN_COVER:.0f}%, widths learned from misses"),
+      ("Risk", "5 / 22 / 252-session variance blend"))),
 
     ("precedent", "PRECEDENT", "The check · historical analogs",
      "Finds the days whose market state most resembles the current one by Mahalanobis "
@@ -115,8 +116,8 @@ _SYSTEM_PANELS = (
 _OUTCOMES = (
     ("A valuation reading",
      "Where the market sits against its own recent history, in fixed bands so that "
-     "\u201cbullish\u201d means the same thing on every date, with an independent "
-     "oscillator beside it that either confirms the reading or does not."),
+     "\u201cbullish\u201d means the same thing on every date, with a learned cone "
+     "beside it that says how far the score can move, and how often that has held."),
     ("A measured edge",
      "Holdout Spearman rho against a permutation null, and against the negated PE "
      "ratio: the same claim with no engine at all. The margin between them is a gate, "
@@ -155,8 +156,8 @@ def render_landing_page(version: str, n_predictors: int, sheet_configured: bool)
     st.markdown(
         """<div class="lede">
   <div class="lede-claim">One score prices market sentiment against its own
-    history, a second instrument says whether to believe it, and a held-out
-    test says whether either has ever been worth anything.</div>
+    history, a learned cone says how far it can move, and a held-out test says
+    whether the score has ever been worth anything.</div>
   <div class="lede-cta">Press <strong>Run Analysis</strong> in the rail.</div>
 </div>""",
         unsafe_allow_html=True,
@@ -167,8 +168,8 @@ def render_landing_page(version: str, n_predictors: int, sheet_configured: bool)
     render_section_header(
         "Engines",
         "Three readings of the same market, in the order the argument runs: one "
-        "makes the claim, one says whether to believe it, one checks both against "
-        "history without depending on either being right.",
+        "makes the claim, one bounds how far it can move, one checks it against "
+        "history without depending on the engine being right.",
         icon="cpu",
     )
     st.markdown(

@@ -767,7 +767,7 @@ RUN_PHASES = (
     (1, 0, 24, "Data Ingestion"),
     (2, 25, 44, "Correlation Engine"),
     (3, 45, 79, "Sentiment Engine"),
-    (4, 80, 100, "MSF, WaveTrend & Anumaan"),
+    (4, 80, 100, "WaveTrend & Anumaan"),
 )
 
 

@@ -6,7 +6,7 @@
 
 Valuation-Anchored Sentiment · Ornstein-Uhlenbeck · Kalman · Walk-Forward Spearman
 
-[![Version](https://img.shields.io/badge/version-2.12.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-2.13.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -18,19 +18,18 @@ Valuation-Anchored Sentiment · Ornstein-Uhlenbeck · Kalman · Walk-Forward Spe
 Arthagati answers one question: **what is the market's sentiment state, how far should that
 reading be trusted, and has it ever been worth anything?** It reads macro, breadth and valuation
 series from a Google Sheet and scores the market against its own history, anchored to the PE
-ratio and Earnings Yield. An independent oscillator says whether to believe the score, and a
-held-out test (a 25% holdout with an embargo, against a permutation null and against the plain
-PE ratio) says whether either has carried real information.
+ratio and Earnings Yield. A learned cone says how far the score can move, and a held-out test
+(a 25% holdout with an embargo, against a permutation null and against the plain PE ratio) says
+whether the score has carried real information.
 
 ## What It Does
 
 It ingests macro, breadth, and valuation data from a Google Sheet and
-produces six outputs:
+produces five outputs:
 
 | Output | Range | Description |
 |--------|-------|-------------|
 | **Mood Score** | −100 to +100 | Correlation-weighted composite anchored to PE and Earnings Yield |
-| **MSF Spread** | −10 to +10 | Momentum / Structure / Flow / Regime confirmation oscillator |
 | **WaveTrend** | (unbounded) | LazyBear oscillator on Mood Score with WT1/WT2 crossover signals |
 | **Anumaan** | σ | [`anumaan.pine`](https://github.com/thebullishvalue/Indicator) on the Mood Score: a learned 80% cone with touch levels, the surprise against it, trend and risk tapes, and its own calibration record. Drawn under the mood chart |
 | **Similar Periods** | — | Historical analogs matched by Mahalanobis distance + trajectory shape, with forward returns at 5D / 20D / 60D / 90D |

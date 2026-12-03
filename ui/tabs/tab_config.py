@@ -94,7 +94,7 @@ def render(*, available_predictors, resolve_profile, detect_profile,
     render_section_header(
         "Active Model",
         "The predictor set is the engine's only structural input. Everything else — "
-        "half-lives, band edges, Kalman parameters, the MSF weighting rule — is fixed "
+        "half-lives, band edges, Kalman parameters, the Anumaan cone — is fixed "
         "in config.py and deliberately not tunable from the interface.",
         icon="cpu",
     )

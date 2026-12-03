@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.13.0] — 2026-12-03
+### Removed
+- **MSF Spread.** The oscillator, its four components, the divergence triangles, the MSF Decomposition
+  table, its row in Window Statistics, its reading in the command bar and the pipeline summary, and the
+  degraded-oscillator notice. The mood stack is now Mood · Anumaan · WaveTrend. Tested against NIFTY 50
+  forward returns on the reference sheet (5,058 rows to 2026-12-03, Broad profile, the 2021-10-26 → 2026-12-03
+  holdout of `validation.py`, 1,000 circular-shift permutations): the composite scored −0.04 to +0.02 at
+  5 to 125 days (p 0.31 to 0.56); no component survived a multiple-testing correction, alone or after
+  the Mood Score was accounted for; and the "bullish" divergence was followed by below-average 5- and
+  10-day returns rather than above. The Measured profile gave the same verdict.
+- The three helpers only MSF used (`sigmoid`, `rolling_mean_fast`, `zscore_clipped`) and the MSF block of
+  `config.py`. Similar Periods' 14-day NIFTY rate of change, which borrowed `MSF_ROC_LEN`, now reads
+  `SIMILAR_ROC_LEN` (also 14), so the analogs it matches do not change.
+- Three tab modules nothing imported, each carrying MSF: `tab_overview.py`, `tab_historical_mood.py` and
+  `tab_intelligence.py` (the last two no longer imported cleanly). With the Overview gone,
+  `build_hero_verdict` and `render_hero_card`, whose second gate was the MSF spread, had no caller and are removed.
+### Changed
+- The landing page's second engine is Anumaan, the learned cone, in place of the oscillator.
+- `_compute_engine_output` returns the engine frame alone. Phase 4 of a run is WaveTrend & Anumaan.
+- `_clear_engine_caches` also clears `calculate_anumaan`'s cache.
+
+---
+
 ## [v2.12.0] — 2026-12-03
 ### Added
 - **Anumaan on the Mood Score, under the mood chart.** [`anumaan.pine`](https://github.com/thebullishvalue/Indicator)

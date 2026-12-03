@@ -14,22 +14,14 @@ The [README](../README.md) is the overview; this is the detail.
 │  Forward-fill NaN · Derive term spreads · Auto-derive EY from PE    │
 └────────────────────────────┬────────────────────────────────────────┘
                              │
-              ┌──────────────┴──────────────┐
-              │                             │
-              ▼                             ▼
-┌─────────────────────────┐   ┌─────────────────────────────────────┐
-│   MOOD SCORE PIPELINE   │   │      MSF SPREAD OSCILLATOR          │
-│   (5-Layer Engine)      │   │   (4-Component, Inverse-Variance)   │
-│                         │   │                                     │
-│  L1: Walk-Fwd Corr      │   │  Momentum  → NIFTY ROC z-score      │
-│  L2: Entropy Weighting  │   │  Structure → Mood trend divergence  │
-│  L3: Adaptive Percentile│   │  Regime    → Adaptive dir. count    │
-│  L4: OU Normalization   │   │  Flow      → Breadth divergence     │
-│  L5: Kalman Smoothing   │   │                                     │
-└────────────┬────────────┘   └──────────────┬──────────────────────┘
-             │                               │
-             ├───────────────────────────────┘
-             ▼
+                             ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│   MOOD SCORE PIPELINE (5-Layer Engine)                              │
+│   L1: Walk-Fwd Corr · L2: Entropy Weighting · L3: Adaptive Pctile   │
+│   L4: OU Normalization · L5: Kalman Smoothing                       │
+└────────────────────────────┬────────────────────────────────────────┘
+                             │
+                             ▼
 ┌─────────────────────────────────────────────────────────────────────┐
 │   WAVETREND OSCILLATOR (LazyBear · Mood-Score-driven)               │
 │   esa = EMA(Mood, 10) · ci = (Mood − esa) / (0.015 · EMA(|Δ|,10))   │
@@ -49,7 +41,7 @@ The [README](../README.md) is the overview; this is the detail.
 ┌──────────────────────────┐  ┌────────────────────────────────────┐
 │  SIGNAL VALIDATION       │  │   OUTPUT LAYER                     │
 │  (validation.py)         │  │                                    │
-│                          │  │   Mood · Anumaan · MSF · WT        │
+│                          │  │   Mood · Anumaan · WaveTrend       │
 │  25% holdout · 90-day    │──┤   Diagnostics · Similar Periods    │
 │  embargo · permutation   │  │   Backtest · Correlation Analysis  │
 │  null · −PE baseline     │  │   Predictor assessment             │
@@ -113,37 +105,6 @@ Raw Data ──► L1: Walk-Forward Correlations ──► L2: Entropy Weighting
 - Harvey (1990) burn-in bootstrap: first 50 obs calibrated from first stable window
 - Confidence band: `tanh` soft-clip `±KALMAN_CI_Z × √variance` (~95% interval)
 - Tight band = confident reading; wide band = system is uncertain
-
----
-
-### MSF Spread Oscillator
-
-Four-component confirmation oscillator, weighted by inverse-variance (Markowitz for signals):
-
-| Component | Measures | Method |
-|-----------|----------|--------|
-| **Momentum** | NIFTY rate-of-change z-score | `MSF_ROC_LEN` = 14 days |
-| **Structure** | Mood trend divergence + acceleration | Fast/slow trend + curvature |
-| **Regime** | Directional count | Windowed `rolling(20).sum()` — prevents cumsum drift |
-| **Flow** | Breadth participation divergence | Deviation from rolling mean |
-
-**Reference bands**: ±5 (primary, solid) and ±3 (secondary, dotted).
-**Divergence markers**: ▲ bullish at y=−4, ▼ bearish at y=+4 (just inside the primary bands).
-
-**Weighting**: inverse-variance — stable components receive more weight —
-with two guard rails:
-
-- **Causal.** Variance is *expanding*, so the weight at time *t* uses only
-  observations up to *t*. It was previously computed from the trailing 60
-  rows and applied across all of history, which meant past MSF values shifted
-  every time new data arrived (measured: up to 0.52 on a ±5 band).
-- **Clamped.** Weights are bounded to `[0.10, 0.50]` and any component whose
-  variance collapses is excluded and reported. A zero-variance component took
-  `1/1e-6` inverse-variance, won ~100% of the weight, and — being identically
-  zero after the z-score/sigmoid chain — flattened the composite to a
-  constant (measured std 0.0001 against a healthy 1.95). A sheet missing its
-  `AD_RATIO` column was enough to trigger it, silently. The view now shows a
-  banner naming the dead component.
 
 ---
 
@@ -349,8 +310,7 @@ So **"Trending" means persistent relative to this series' own history**, not
 `H > 0.5` in the absolute sense. Classification is withheld (`Unknown`) until
 `REGIME_MIN_HISTORY` observations are available.
 
-Regime is a **diagnostic only** — it never feeds the score, the MSF weights,
-or the OU horizon.
+Regime is a **diagnostic only** — it never feeds the score or the OU horizon.
 
 ## Mathematical Primitives
 
@@ -397,7 +357,7 @@ Plus internal helpers: `_hurst_dfa` (DFA implementation), `sigmoid`
 | `IN_TERM_SPREAD` | `IN10Y − IN02Y` | India yield curve slope — inverted = recession signal |
 | `US_TERM_SPREAD` | `US10Y − US02Y` | US yield curve slope — every US recession since 1960 preceded by inversion |
 | `NIFTY50_EY` | `(1 / NIFTY50_PE) × 100` | Auto-derived if sheet column is empty or constant |
-| `MSF_Spread`, `WT1`, `WT2` | (engine) | Indicator outputs added to the engine-output dataframe |
+| `WT1`, `WT2` | (engine) | Indicator outputs added to the engine-output dataframe |
 | `AN_*` | (engine) | Anumaan's series (`AN_u` the surprise, `AN_landUp` / `AN_landDn` the landing band, `AN_T` the trend tape, …) |
 
 The app loads **all columns** present in the sheet. Any numeric column
@@ -435,12 +395,6 @@ The gviz endpoint works without authentication.
 | `KALMAN_HALF_LIFE` | 126d | Kalman fading memory |
 | `CORR_MIN_WARMUP` | 252 | Warm-up length; earlier rows flagged `Is_Warmup` |
 | `CORR_REBALANCE_PERIOD` | 63 | Expanding-window rebalance interval |
-| `MSF_WINDOW` | 20 | MSF rolling window |
-| `MSF_ROC_LEN` | 14 | NIFTY rate-of-change period |
-| `MSF_ZSCORE_CLIP` | 3.0 | Z-score clipping threshold |
-| `MSF_SCALE` | 10.0 | MSF output scaling |
-| `MSF_OB_LEVEL_1 / _2` | ±5 / ±3 | MSF reference bands (primary / secondary) |
-| `MSF_SIGNAL_Y` | 4 | MSF divergence-triangle y-coordinate magnitude |
 | `WT_CHANNEL_LEN` | 10 | WaveTrend n1 (channel length) |
 | `WT_AVERAGE_LEN` | 21 | WaveTrend n2 (average length) |
 | `WT_SIGNAL_LEN` | 20 | WaveTrend ALMA signal-line period |
@@ -455,10 +409,10 @@ The gviz endpoint works without authentication.
 | `SIMILAR_W_TRAJ` | 0.35 | Trajectory similarity weight |
 | `SIMILAR_W_RECV` | 0.10 | Recency decay weight |
 | `TRAJ_WINDOW` | 20 | Trajectory comparison window |
+| `SIMILAR_ROC_LEN` | 14 | NIFTY rate-of-change period in the analog state vector |
 | `OU_PROJ_DAYS` | 90 | OU forward projection horizon |
 | `BACKTEST_HORIZON` | 20 | Forward-return horizon for the backtest scatter |
 | `SIMILAR_MIN_SEPARATION` | 20 | Minimum trading days between accepted analogs |
-| `MSF_MIN_WEIGHT / _MAX_WEIGHT` | 0.10 / 0.50 | Inverse-variance weight clamp |
 | `HOLDOUT_FRACTION` | 0.25 | Share of history withheld from the calibrator |
 | `GATE_MIN_HOLDOUT_IR` | 0.25 | Minimum holdout effect size to activate |
 | `GATE_MAX_P_VALUE` | 0.05 | Permutation-null threshold |
@@ -519,7 +473,7 @@ On the reference sheet this takes 65 numeric columns down to 37.
 ## Key Features
 
 ### Engine-Output Session Cache
-`mood_df` and `msf_df` are cached in `st.session_state` keyed by
+`mood_df` is cached in `st.session_state` keyed by
 `(row count, first date, last date, sorted predictor set)`. View
 switches, timeframe button clicks, and expander toggles are
 **O(150 ms)** — only data refresh / predictor changes / data-age >14d
@@ -546,18 +500,13 @@ A translucent band surrounds the mood score line showing ±1.96σ of the
 filter's estimate variance. A mood of +40 with tight bands is
 fundamentally different from +40 with wide bands.
 
-### Divergence Signals
-- **MSF Spread** — bullish (▲ at y=−4) and bearish (▼ at y=+4) divergence triangles, detected via 10-bar lookback extrema comparison
+### Crossover Signals
 - **WaveTrend** — bullish (▲ at y=+70) and bearish (▼ at y=−70) WT1/WT2 crossover triangles
 
 ### Data Staleness Warning
 If the most recent data point is more than `STALE_DATA_DAYS` (4) calendar
 days old, an amber callout reports the gap. The threshold clears a normal
 weekend without firing.
-
-### MSF Component Breakdown
-Four horizontal bars show each component's current contribution vs
-period average, with colours indicating direction.
 
 ### Backtest Scatter
 Similar Periods view includes a chronological 70/30 train/test scatter

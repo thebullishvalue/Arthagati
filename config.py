@@ -8,7 +8,7 @@ the ``ui/`` view modules import from here.
 
 Why this module exists
 ----------------------
-``ui/tabs/*.py`` used to do ``from arthagati import MSF_OB_LEVEL_1``.
+``ui/tabs/*.py`` used to import its constants ``from arthagati``.
 Streamlit executes the entrypoint under the module name ``__main__``, so
 that import does not hit ``sys.modules`` — it re-executes the entire
 entrypoint as a *second* module object, duplicating every module-level
@@ -23,7 +23,7 @@ from __future__ import annotations
 # IDENTITY — single source of truth for every version string in the repo
 # ══════════════════════════════════════════════════════════════════════════════
 
-VERSION      = "v2.12.0"
+VERSION      = "v2.13.0"
 PRODUCT_NAME = "Arthagati"
 COMPANY      = "@thebullishvalue"
 
@@ -101,14 +101,6 @@ NON_PREDICTOR_COLS: frozenset[str] = frozenset({'DATE', 'NIFTY', 'NIFTY50_PE', '
 # hard data-quality fault, surfaced in the UI rather than papered over.
 REQUIRED_COLUMNS: tuple[str, ...] = ('DATE', 'NIFTY', 'NIFTY50_PE')
 
-# Components the MSF oscillator needs real data for. A missing source used
-# to be silently replaced with a constant, which then captured ~100% of the
-# inverse-variance weight and flatlined the oscillator.
-MSF_SOURCE_COLUMNS: dict[str, str] = {
-    'momentum': 'NIFTY',
-    'flow':     'AD_RATIO',
-}
-
 # ══════════════════════════════════════════════════════════════════════════════
 # TIMEFRAMES
 # ══════════════════════════════════════════════════════════════════════════════
@@ -165,31 +157,6 @@ REGIME_MIN_HISTORY  = 252   # observations before adaptive thresholds engage
 REGIME_SMOOTH       = 10    # smoothing applied to both axes before classification
 
 # ══════════════════════════════════════════════════════════════════════════════
-# MSF SPREAD
-# ══════════════════════════════════════════════════════════════════════════════
-
-MSF_WINDOW      = 20     # rolling window for all MSF components
-MSF_ROC_LEN     = 14     # NIFTY rate-of-change period
-MSF_ZSCORE_CLIP = 3.0    # Z-score clipping threshold
-MSF_SCALE       = 10.0   # output scaling factor
-
-# Inverse-variance weighting guard rails. Without these a zero-variance
-# component takes 1/1e-6 inverse-variance, wins ~100% of the weight, and
-# drags the composite to a flat zero.
-MSF_MIN_WEIGHT      = 0.10   # floor per component after normalisation
-MSF_MAX_WEIGHT      = 0.50   # cap per component after normalisation
-MSF_MIN_WARMUP      = 60     # observations before inverse-variance engages
-MSF_DEGENERATE_STD  = 1e-3   # component std below this ⇒ treated as dead
-
-# Reference bands. One ladder, used by the chart, the divergence markers and
-# the metric card alike (previously three different threshold sets).
-MSF_OB_LEVEL_1  = 5      # Overbought primary
-MSF_OB_LEVEL_2  = 3      # Overbought secondary
-MSF_OS_LEVEL_1  = -5     # Oversold primary
-MSF_OS_LEVEL_2  = -3     # Oversold secondary
-MSF_SIGNAL_Y    = 4      # Divergence-triangle y-coordinate magnitude
-
-# ══════════════════════════════════════════════════════════════════════════════
 # WAVETREND
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -232,6 +199,7 @@ SIMILAR_W_MAHA  = 0.55   # Mahalanobis distance weight
 SIMILAR_W_TRAJ  = 0.35   # trajectory cosine-similarity weight
 SIMILAR_W_RECV  = 0.10   # recency decay weight
 TRAJ_WINDOW     = 20     # trajectory comparison window (trading days)
+SIMILAR_ROC_LEN = 14     # NIFTY rate-of-change period in the state vector
 
 # Adjacent trading days are near-identical states. Without a separation
 # constraint the "top 10 analogs" routinely collapse onto two or three

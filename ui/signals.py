@@ -2,7 +2,7 @@
 Arthagati — display-state derivation.
 
 Every view needs the same reading of the same numbers: is the mood bullish,
-is the MSF overbought, is the WaveTrend stretched, where are the divergences.
+is the WaveTrend stretched, where are the crossovers.
 Previously each view derived this inline, so the Overview strip, the chart
 pane and the summary line could disagree about the same day.
 
@@ -15,10 +15,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from config import (
-    MOOD_BAND_INNER, MOOD_BAND_OUTER,
-    MSF_OB_LEVEL_1, MSF_OB_LEVEL_2, MSF_OS_LEVEL_1, MSF_OS_LEVEL_2,
-)
+from config import MOOD_BAND_INNER, MOOD_BAND_OUTER
 
 
 # ── Mood ────────────────────────────────────────────────────────────────────
@@ -50,23 +47,6 @@ def mood_state(score: float) -> tuple[str, str]:
     if score <= -MOOD_BAND_INNER:
         return "BEARISH", "neg"
     return "NEUTRAL", "neutral"
-
-
-# ── MSF Spread ──────────────────────────────────────────────────────────────
-# The oscillator confirms or contradicts the mood reading. High = stretched
-# up = a warning, not a positive; the tone is deliberately inverted relative
-# to the mood score.
-
-def msf_state(spread: float) -> tuple[str, str]:
-    if spread >= MSF_OB_LEVEL_1:
-        return "OVERBOUGHT", "neg"
-    if spread >= MSF_OB_LEVEL_2:
-        return "EXTENDED", "warn"
-    if spread <= MSF_OS_LEVEL_1:
-        return "OVERSOLD", "pos"
-    if spread <= MSF_OS_LEVEL_2:
-        return "WEAK", "info"
-    return "RANGE", "neutral"
 
 
 def wt_state(wt1: float, wt2: float, ob_level: float) -> tuple[str, str]:
@@ -101,24 +81,6 @@ def entropy_state(s: float) -> tuple[str, str]:
 
 
 # ── Divergence / crossover detection (display markers only) ─────────────────
-
-def msf_divergences(mood: pd.Series, msf: pd.Series, lookback: int = 10):
-    """Indices of bullish / bearish mood-vs-MSF divergences.
-
-    A bearish divergence is a new mood low that the oscillator does not
-    confirm, and vice versa. Lifted verbatim from the chart view so the
-    Overview's signal count and the chart's triangles come from one function.
-    """
-    rmm_min = mood.rolling(lookback + 1, min_periods=1).min()
-    rmm_max = mood.rolling(lookback + 1, min_periods=1).max()
-    rms_min = msf.rolling(lookback + 1, min_periods=1).min()
-    rms_max = msf.rolling(lookback + 1, min_periods=1).max()
-    bear = (mood == rmm_min) & (mood < rmm_min.shift(lookback)) & (rms_min > rms_min.shift(lookback))
-    bull = (mood == rmm_max) & (mood > rmm_max.shift(lookback)) & (rms_max < rms_max.shift(lookback))
-    valid = np.zeros(len(mood), dtype=bool)
-    valid[lookback * 2: len(mood) - 1] = True
-    return np.where(bull.to_numpy() & valid)[0], np.where(bear.to_numpy() & valid)[0]
-
 
 def wt_crossovers(wt1: np.ndarray, wt2: np.ndarray, warmup: int = 32):
     """Indices of bullish / bearish WaveTrend crossovers."""

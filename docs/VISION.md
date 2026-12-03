@@ -18,6 +18,12 @@
 >   §6's argument for *stable* thresholds still holds for the mood
 >   classification bands (±20, ±60), which remain fixed; it never applied to a
 >   diagnostic whose absolute scale carries no meaning.
+>
+> v2.13.0 removed the oscillator of §1 step 4 — MSF Spread, §2-F and its
+> pipeline in §4. Tested against NIFTY 50 forward returns on the 2021–2026
+> holdout, the composite scored −0.04 to +0.02 at 5 to 125 days and none of its
+> four components survived a multiple-testing correction, alone or beyond the
+> Mood Score. The sections stay as the record of why it was built.
 
 ---
 

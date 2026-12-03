@@ -950,373 +950,15 @@ _TABLE_FONTS = ("https://fonts.googleapis.com/css2?"
                 "family=JetBrains+Mono:wght@400;500;600;700&display=swap")
 
 
-# ═══════════════════════════════════════════════════════════════════════
-#  HERO VERDICT — the conviction chain
-# ═══════════════════════════════════════════════════════════════════════
-#
-# The engine does not produce a "signal" that evidence then votes on. It makes
-# ONE claim and attaches a series of conditions to it, every one of which can
-# independently invalidate it:
-#
-#   the market is mispriced on valuation   (Mood Score — the claim)
-#   ...the oscillator does not contradict  (MSF spread)
-#   ...the regime is one reversion works in (Hurst x entropy)
-#   ...the last analogous states paid       (precedent base rate)
-#   ...this has held out of sample          (holdout rho vs a permutation null)
-#   ...and it beats having no engine at all (margin over the -PE baseline)
-#
-# Every measurement the app makes appears exactly once, and only where it has
-# something to say the others do not.
-#
-# So conviction is a PRODUCT of gates in [0, 1], not a sum of votes. A product
-# cannot be rescued by piling on agreement: three enthusiastic confirmations
-# and one broken precondition is not "3 - 1 = act smaller", it is "the
-# precondition is broken".
-#
-# And a product has a MINIMUM. Whichever gate is smallest is the binding
-# constraint — the single specific reason conviction is not higher, which is
-# the most useful sentence a card of this kind can produce and which no amount
-# of vote-tallying can express. The card leads with it.
-#
-# Direction comes from the Mood Score alone. It is the only component making a
-# directional claim about the world ("this market is cheap relative to its own
-# recent history"); the oscillator, the regime, the precedents and the holdout
-# are all statements ABOUT that claim, not rival claims of their own.
-#
-# The BASELINE gate is Arthagati's own, and it is the honest one. The app's
-# validation reports that the negated PE ratio — no engine, no percentiles, no
-# correlations — scores nearly as well on the same holdout. A conviction
-# number that ignored this would be claiming credit the pipeline has not
-# earned, so the margin over that baseline is a gate like any other and it
-# routinely binds.
-
-
-def _gate(value: float, lo: float, hi: float) -> float:
-    """Map a raw reading onto [0, 1] with a soft floor and ceiling.
-
-    ``lo`` is where the gate is fully shut, ``hi`` where it is fully open;
-    between them it opens linearly. Never returns exactly 0 — a shut gate
-    should collapse conviction, not erase the reading and its explanation
-    with it.
-    """
-    if value is None or not np.isfinite(value):
-        return 0.5
-    if hi == lo:
-        return 1.0
-    return float(np.clip((value - lo) / (hi - lo), 0.02, 1.0))
-
-
 #: Minimum DISTINCT analogs before the precedent base rate is treated as
 #: probative. Below this, "% positive" is a handful of coin flips.
 MIN_PRECEDENT_N = 8
 
-#: Conviction tiers. Products of SIX gates concentrate hard toward zero, so
-#: these are not evenly spaced: 0.30 already requires every gate to average
-#: ~0.82, and 0.15 requires ~0.73.
-_TIERS = (
-    (0.30, "high", "HIGH CONVICTION", "position on it"),
-    (0.15, "moderate", "MODERATE CONVICTION", "position at reduced size"),
-    (0.06, "low", "LOW CONVICTION", "starter size at most"),
-    (0.00, "standaside", "STAND ASIDE", "no actionable reading"),
-)
 
-
-def build_hero_verdict(
-    *,
-    mood: float,
-    msf: float,
-    regime: str,
-    entropy: float,
-    hurst: float,
-    ou_half_life: float,
-    precedent: dict | None,
-    validation: dict | None,
-    data_age_days: int,
-    is_warmup: bool,
-    horizon_days: int,
-    bands: tuple[float, float, float] = (20.0, 45.0, 5.0),
-) -> dict:
-    """Build the hero verdict from the conviction chain. Pure data in/out.
-
-    Returns ``{signal, signal_class, direction, conviction, headline, binding,
-    limit, gates, risk, trust, action}`` where ``gates`` is the ordered chain
-    (each ``{name, value, label, detail}``) and ``binding`` names the smallest.
-    Rendering is entirely separate (``render_hero_card``), so these rules stay
-    testable without a Streamlit runtime.
-
-    ``bands`` is ``(inner, outer, msf_level)`` from config, threaded in rather
-    than imported so the classification here cannot drift from the chart's.
-    """
-    inner, outer, msf_level = bands
-    mood = float(mood)
-    msf = float(msf)
-
-    # ── The claim: where valuation sits against its own recent history ──
-    # High score = cheap = constructive. This is a valuation reading, not a
-    # momentum one: it moves AGAINST recent price action by construction.
-    if mood >= inner:
-        direction, verb = "bullish", "cheap"
-    elif mood <= -inner:
-        direction, verb = "bearish", "expensive"
-    else:
-        direction, verb = "neutral", "fairly valued"
-
-    gates: list[dict] = []
-
-    # ── Gate 1: is it mispriced at all? ────────────────────────────────
-    g_val = _gate(abs(mood), inner, outer)
-    gates.append({
-        "name": "valuation", "value": g_val,
-        "label": f"{abs(mood):.0f} pts {verb}" if direction != "neutral" else "within the neutral band",
-        "detail": (f"Mood {mood:+.1f} against fixed bands at \u00b1{inner:.0f} and \u00b1{outer:.0f}."
-                   if direction != "neutral"
-                   else f"Mood {mood:+.1f} is inside \u00b1{inner:.0f} \u2014 no valuation claim to make."),
-    })
-
-    # ── Gate 2: does the confirmation oscillator contradict it? ────────
-    # MSF is built to be independent of the mood score, so a disagreement is
-    # information rather than an error. A bullish valuation reading is NOT
-    # confirmed while the oscillator is stretched to the upside.
-    aligned = -msf if direction == "bullish" else msf if direction == "bearish" else -abs(msf)
-    g_msf = _gate(aligned, -msf_level, msf_level)
-    gates.append({
-        "name": "confirmation", "value": g_msf,
-        "label": ("oscillator confirms" if aligned > 1.0 else
-                  "oscillator contradicts" if aligned < -1.0 else "oscillator neutral"),
-        "detail": (f"MSF spread {msf:+.2f} on \u00b1{msf_level:.0f} bands"
-                   + (f" \u2014 {'confirms' if aligned > 1.0 else 'contradicts' if aligned < -1.0 else 'is neutral on'}"
-                      f" the {direction} reading." if direction != "neutral" else ".")),
-    })
-
-    # ── Gate 3: is the regime one where a reversion reading works? ─────
-    # The score is a mean-reverting valuation measure. A disordered market
-    # is one where the percentile it is built from carries less information.
-    g_reg = _gate(1.0 - float(entropy), 0.25, 0.62)
-    gates.append({
-        "name": "regime", "value": g_reg,
-        "label": f"{regime.lower()}",
-        "detail": (f"Entropy {entropy:.2f}, Hurst {hurst:.2f}"
-                   + (f", OU half-life {ou_half_life:.0f}d." if ou_half_life > 0 else ".")),
-    })
-
-    # ── Gate 4: did the last analogous states pay? ─────────────────────
-    p_n = int((precedent or {}).get("n", 0) or 0)
-    p_pos = (precedent or {}).get("positive_pct")
-    if precedent and p_n >= MIN_PRECEDENT_N and p_pos is not None:
-        p_bull = float(p_pos) / 100.0
-        agree = (p_bull if direction == "bullish" else
-                 1.0 - p_bull if direction == "bearish" else 0.5)
-        g_prec = _gate(agree, 0.35, 0.65)
-        gates.append({
-            "name": "precedent", "value": g_prec,
-            "label": ("precedent agrees" if agree > 0.55 else
-                      "precedent disagrees" if agree < 0.45 else "precedent split"),
-            "detail": f"{float(p_pos):.0f}% of {p_n} separated analogs rose over +{horizon_days}d.",
-        })
-    else:
-        g_prec = 0.6
-        gates.append({
-            "name": "precedent", "value": 0.6, "label": "no usable precedent",
-            "detail": f"Only {p_n} separated analogs (need {MIN_PRECEDENT_N}) \u2014 "
-                      "too few to read as a base rate.",
-        })
-
-    # ── Gate 5: has this held out of sample? ───────────────────────────
-    v = validation or {}
-    rho = v.get("holdout_rho")
-    pval = v.get("p_value")
-    if rho is None or not np.isfinite(float(rho)):
-        # Not "no edge" — no measurement. An unscored run gets a discount,
-        # not a verdict.
-        g_edge = 0.25
-        edge_label = "unvalidated"
-        edge_detail = "No holdout score for this predictor set yet \u2014 open Signal Validation."
-    else:
-        rho = float(rho)
-        g_rho = _gate(rho, -0.02, 0.15)
-        # Significance is a second, multiplicative condition: a rho that a
-        # permutation null reproduces is not an edge however large it looks.
-        g_sig = _gate(1.0 - float(pval if pval is not None else 1.0), 0.90, 0.99)
-        g_edge = g_rho * g_sig
-        edge_label = ("edge holds" if rho > 0.05 and (pval or 1) <= 0.05 else
-                      "edge marginal" if rho > 0 else "no measured edge")
-        edge_detail = f"Holdout rho {rho:+.3f}"
-        if pval is not None:
-            edge_detail += f" at p = {float(pval):.3f}"
-        if v.get("n_holdout"):
-            edge_detail += f" on {int(v['n_holdout']):,} held-out rows."
-        else:
-            edge_detail += "."
-    gates.append({"name": "edge", "value": g_edge,
-                  "label": edge_label, "detail": edge_detail})
-
-    # ── Gate 6: is the engine worth more than no engine? ───────────────
-    base = v.get("baseline_rho")
-    if rho is not None and base is not None and np.isfinite(float(base)) and np.isfinite(float(rho)):
-        margin = float(rho) - float(base)
-        g_base = _gate(margin, -0.03, 0.05)
-        gates.append({
-            "name": "baseline", "value": g_base,
-            "label": ("engine adds rank information" if margin > 0.02 else
-                      "engine matches the anchor" if margin > -0.02 else
-                      "anchor alone does better"),
-            "detail": f"Negated PE alone scores {float(base):+.3f} on the same window; "
-                      f"the five-layer pipeline adds {margin:+.3f}.",
-        })
-    else:
-        g_base = 0.5
-        gates.append({
-            "name": "baseline", "value": 0.5, "label": "no baseline read",
-            "detail": "NIFTY50_PE is absent or flat, so the no-engine baseline "
-                      "could not be scored.",
-        })
-
-    # ── Conviction: the product, and the constraint that binds it ──────
-    conviction = float(np.prod([g["value"] for g in gates]))
-    binding = min(gates, key=lambda g: g["value"])
-
-    level, label, prose = "standaside", "STAND ASIDE", "no actionable reading"
-    for cut, lvl, lab, pr in _TIERS:
-        if conviction >= cut:
-            level, label, prose = lvl, lab, pr
-            break
-    if direction == "neutral":
-        level, label, prose = "standaside", "STAND ASIDE", "no directional claim to act on"
-
-    signal = ("CONSTRUCTIVE" if direction == "bullish" else
-              "DEFENSIVE" if direction == "bearish" else "NEUTRAL")
-    if direction != "neutral" and level == "high":
-        signal = f"STRONGLY {signal}"
-
-    headline = (
-        f"{signal} \u2014 valuation reads {abs(mood):.0f} points {verb} against its own "
-        f"recent history, on a {horizon_days}-day positioning horizon."
-        if direction != "neutral"
-        else "NEUTRAL \u2014 valuation is inside the band where the score makes no claim."
-    )
-
-    # The single most useful sentence the card produces: what holds it back.
-    if direction == "neutral":
-        limit = f"No directional claim: the reading is within \u00b1{inner:.0f} of neutral."
-    elif binding["value"] >= 0.75:
-        limit = "Nothing is materially limiting this \u2014 every condition holds."
-    else:
-        limit = f"Capped by {binding['name']}: {binding['detail']}"
-
-    # ── Standing risk flags, outside the chain ─────────────────────────
-    # Data quality is not a condition on the claim; it is a reason to distrust
-    # every number on the page, including the gates themselves.
-    flags = []
-    if data_age_days > 4:
-        flags.append(f"Data is {data_age_days} days old \u2014 every reading describes that date, "
-                     "not the current market.")
-    if is_warmup:
-        flags.append("This row is inside the correlation warm-up and carries borrowed statistics.")
-    risk = " ".join(flags) or None
-
-    tier = ("solid" if (rho or 0) >= 0.10 else
-            "modest" if (rho or 0) >= 0.05 else
-            "marginal" if (rho or 0) > 0 else
-            "no_edge" if rho is not None else "uncalibrated")
-    trust = {
-        "tier": tier,
-        "chip": {"solid": "SOLID EDGE", "modest": "MODEST EDGE", "marginal": "MARGINAL",
-                 "no_edge": "NO EDGE", "uncalibrated": "NO READ"}[tier],
-        "oos_ic": rho, "wf_pos": None, "wf_n": None, "prose": edge_detail,
-    }
-
-    return {
-        "signal": signal,
-        "signal_class": ("buy" if direction == "bullish" else
-                         "sell" if direction == "bearish" else "hold"),
-        "direction": direction,
-        "score": float(np.clip(mood / 100.0, -1.0, 1.0)),
-        "conviction": conviction,
-        "headline": headline,
-        "binding": binding["name"] if binding["value"] < 0.75 else None,
-        "limit": limit,
-        "gates": gates,
-        "risk": risk,
-        "trust": trust,
-        "action": {"level": level, "label": label, "prose": prose,
-                   "conviction": conviction},
-        "horizon_days": horizon_days,
-    }
-
-
-def render_hero_card(verdict: dict) -> None:
-    """Render the verdict: claim, what limits it, then the chain behind both.
-
-    The layout follows the logic rather than decorating it. A reader who stops
-    after two lines has the decision (signal + conviction) and the single
-    reason it is not stronger; a reader who continues gets every gate with the
-    number behind it. The old card put five equal-weight evidence rows above a
-    points total, which buried the one line that mattered among four that
-    usually did not.
-    """
-    trust = verdict["trust"]
-    # Theme-aware: every colour here is a CSS var, not a literal hex, so the
-    # trust chip repaints correctly under the light theme too.
-    chip_style = {
-        "uncalibrated": ("var(--ink-tertiary)", "var(--surface-2)"),
-        "no_edge":      ("var(--short)", "var(--short-fill)"),
-        "marginal":     ("var(--caution)", "var(--caution-fill)"),
-        "modest":       ("var(--long)", "var(--long-fill)"),
-        "solid":        ("var(--long)", "color-mix(in srgb, var(--long) 18%, transparent)"),
-    }.get(trust["tier"], ("var(--ink-tertiary)", "var(--surface-2)"))
-    ic_text = (f"HOLDOUT \u03c1 {trust['oos_ic']:+.3f}" if trust.get("oos_ic") is not None
-               else "no holdout read")
-
-    action = verdict["action"]
-    conviction = float(verdict.get("conviction", 0.0))
-    tier_color = {"high": "var(--long)", "moderate": "var(--caution)",
-                  "low": "var(--ink-secondary)", "standaside": "var(--ink-tertiary)"
-                  }.get(action["level"], "var(--ink-tertiary)")
-
-    # ── Gate chain: one row each, bar width = how open the gate is ──────
-    binding = verdict.get("binding")
-    gate_rows = "".join(
-        f'<div class="hero-gate{" binding" if g["name"] == binding else ""}">'
-        f'<span class="hero-gate-name">{html_mod.escape(g["name"])}</span>'
-        f'<span class="hero-gate-bar"><i style="width:{max(2, round(g["value"] * 100))}%;'
-        f'background:{"var(--short)" if g["value"] < 0.35 else "var(--caution)" if g["value"] < 0.7 else "var(--long)"};">'
-        f'</i></span>'
-        f'<span class="hero-gate-label">{html_mod.escape(g["label"])}</span>'
-        f'<span class="hero-gate-detail">{html_mod.escape(g["detail"])}</span>'
-        f'</div>'
-        for g in verdict["gates"]
-    )
-
-    risk_html = (
-        f'<div class="hero-risk">{html_mod.escape(verdict["risk"])}</div>'
-        if verdict.get("risk") else ""
-    )
-
-    st.markdown(
-        f"""\
-<div class="hero-card {html_mod.escape(verdict["signal_class"])}">
-  <div class="hero-top">
-    <div class="hero-signal-block">
-      <div class="hero-eyebrow">Arthagati &bull; {verdict["horizon_days"]}d positioning horizon</div>
-      <div class="hero-signal">{html_mod.escape(verdict["signal"])}</div>
-    </div>
-    <div class="hero-conviction-block">
-      <span class="hero-chip" style="background:{chip_style[1]};color:{chip_style[0]};">\
-{html_mod.escape(trust["chip"])} &bull; {ic_text}</span>
-      <div class="hero-conviction" style="color:{tier_color};">\
-{html_mod.escape(action["label"])} &middot; {conviction:.2f}</div>
-      <div class="hero-conviction-sub">{html_mod.escape(action["prose"])}</div>
-    </div>
-  </div>
-  <div class="hero-headline">{html_mod.escape(verdict["headline"])}</div>
-  <div class="hero-limit">{html_mod.escape(verdict["limit"])}</div>
-  <div class="hero-gates">{gate_rows}</div>
-  {risk_html}
-  <div class="hero-foot">Conviction is the product of the gates above &mdash; the weakest caps it.</div>
-</div>
-""",
-        unsafe_allow_html=True,
-    )
+# (``build_hero_verdict`` and ``render_hero_card`` lived here: a "conviction
+# chain" of gates whose second was the MSF spread. Their one caller was the
+# Overview page, which the app stopped rendering when the Mood Engine became
+# its front door, and MSF itself was removed in v2.13.0.)
 
 
 def _fmt_cell(value, precision: int) -> str:
@@ -1382,11 +1024,11 @@ def _is_numeric_text(s: "pd.Series") -> bool:
 
 
 # Column-name tokens that must stay UPPER-CASE when a raw column name is
-# prettified into a professional header ("MSF_Osc" → "MSF Osc", not "Msf Osc").
+# prettified into a professional header ("RSI_Osc" → "RSI Osc", not "Rsi Osc").
 # (Deliberately NOT including "OSC" — an oscillator column reads more
 # professionally as "Osc" than "OSC", matching the source design.)
 _HEADER_ACRONYMS = {
-    "RSI", "MA", "MSF", "MMR", "VAP", "IC", "HR", "HMM", "GARCH", "CUSUM",
+    "RSI", "MA", "MMR", "VAP", "IC", "HR", "HMM", "GARCH", "CUSUM",
     "ADF", "KPSS", "DDM", "OU", "PCA", "US", "FX", "ID", "N", "T", "Z", "R2",
     "OHLC", "OHLCV", "ATR", "MACD", "EMA", "SMA",
 }
@@ -1395,7 +1037,7 @@ _HEADER_ACRONYMS = {
 def _prettify_header(name: str) -> str:
     """Turn a raw column/field name into a professional table header.
 
-    ``divergence_type`` → ``Divergence Type``; ``MSF_Osc`` → ``MSF Osc``;
+    ``divergence_type`` → ``Divergence Type``; ``RSI_Osc`` → ``RSI Osc``;
     ``Change_Point`` → ``Change Point``; ``val_ic`` → ``Val IC``. Already-clean
     headers ("Buy Avg Δ", "Period") pass through with only per-word acronym
     casing applied.
@@ -1464,7 +1106,7 @@ def render_data_table(
     label_col : the column to style as the bold Space-Grotesk label (default:
         the index if shown, else the first column).
     col_labels : explicit header overrides ``{raw_name: display}``; any column
-        not listed is auto-prettified (``MSF_Osc`` → ``MSF Osc``).
+        not listed is auto-prettified (``RSI_Osc`` → ``RSI Osc``).
     """
     if df is None or getattr(df, "empty", True):
         st.markdown('<div class="panel-state">No rows to display.</div>',

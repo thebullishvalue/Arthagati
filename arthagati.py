@@ -9,13 +9,12 @@ Pipeline (per Run Analysis):
     1. Data ingestion         — Google Sheets gviz API
     2. Correlation engine     — Decay-weighted Spearman vs PE & EY anchors
     3. Sentiment engine       — OU normalisation + Kalman smoothing
-    4. MSF Spread             — Momentum · Structure · Regime · Flow oscillator
-    5. WaveTrend              — Mood-Score-driven secondary oscillator
-    6. Anumaan                — anumaan.pine on the Mood Score: a learned 80% cone,
+    4. WaveTrend              — Mood-Score-driven secondary oscillator
+    5. Anumaan                — anumaan.pine on the Mood Score: a learned 80% cone,
                                 its surprise, and the trend and risk tapes
 
 Views:
-    • Historical Mood       — 4-pane TradingView-style chart (Mood + Anumaan + MSF + WT)
+    • Historical Mood       — 3-pane TradingView-style chart (Mood + Anumaan + WT)
     • Similar Periods       — Mahalanobis + trajectory analog matching with
                               forward-return tiles at 5D / 20D / 60D / 90D
     • Correlation Analysis  — PE / EY decay-Spearman + entropy-weighted
@@ -138,7 +137,6 @@ from config import (  # noqa: E402
     PROFILE_MEASUREMENT_CONTEXT,
     DEFAULT_PROFILE,
     REQUIRED_COLUMNS,
-    MSF_SOURCE_COLUMNS,
     TIMEFRAMES,
     CORR_HALF_LIFE,
     PCT_HALF_LIFE,
@@ -151,19 +149,6 @@ from config import (  # noqa: E402
     REGIME_WINDOW,
     REGIME_MIN_HISTORY,
     REGIME_SMOOTH,
-    MSF_WINDOW,
-    MSF_ROC_LEN,
-    MSF_ZSCORE_CLIP,
-    MSF_SCALE,
-    MSF_MIN_WEIGHT,
-    MSF_MAX_WEIGHT,
-    MSF_MIN_WARMUP,
-    MSF_DEGENERATE_STD,
-    MSF_OB_LEVEL_1,
-    MSF_OB_LEVEL_2,
-    MSF_OS_LEVEL_1,
-    MSF_OS_LEVEL_2,
-    MSF_SIGNAL_Y,
     WT_CHANNEL_LEN,
     WT_AVERAGE_LEN,
     WT_SIGNAL_LEN,
@@ -186,6 +171,7 @@ from config import (  # noqa: E402
     SIMILAR_MIN_SEPARATION,
     SIMILAR_EXCLUDE_TAIL,
     TRAJ_WINDOW,
+    SIMILAR_ROC_LEN,
     BACKTEST_HORIZON,
     OU_PROJ_DAYS,
     STALE_DATA_DAYS,
@@ -237,7 +223,7 @@ def quiet_engine_logs():
 # ── Boot banner: once per Streamlit process (the family console keeps the count) ──
 capture_library_output()
 console.banner(PRODUCT_NAME, VERSION, "Valuation-Anchored Sentiment · Ornstein-Uhlenbeck · Kalman · "
-               "Walk-Forward Spearman", {"Maintainer": COMPANY, "Engine": "OU · Kalman · Decay-Spearman · MSF Spread"})
+               "Walk-Forward Spearman", {"Maintainer": COMPANY, "Engine": "OU · Kalman · Decay-Spearman · WaveTrend · Anumaan"})
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -249,36 +235,6 @@ console.banner(PRODUCT_NAME, VERSION, "Valuation-Anchored Sentiment · Ornstein-
 # (see RUN_PHASES in ui/theme.py).
 _progress_bar = progress_bar
 
-
-def sigmoid(x, scale=1.0):
-    """Sigmoid normalization to [-1, 1] range — overflow-safe."""
-    z = np.clip(np.asarray(x, dtype=np.float64) / max(scale, 1e-12), -500, 500)
-    return 2.0 / (1.0 + np.exp(-z)) - 1.0
-
-def rolling_mean_fast(series, window):
-    """O(N) rolling mean using numpy cumsums — NaN-aware (NaN values excluded from both sum and count)."""
-    a = series.values if hasattr(series, 'values') else np.asarray(series, dtype=np.float64)
-    n = len(a)
-    if n == 0:
-        return series
-
-    valid = np.isfinite(a)
-    a_clean = np.where(valid, a, 0.0)
-
-    cs = np.cumsum(a_clean)
-    cs_valid = np.cumsum(valid.astype(np.float64))
-
-    cs_shifted = np.zeros(n, dtype=np.float64)
-    cs_shifted[window:] = cs[:-window]
-    cv_shifted = np.zeros(n, dtype=np.float64)
-    cv_shifted[window:] = cs_valid[:-window]
-
-    sums = cs - cs_shifted
-    counts = cs_valid - cv_shifted
-
-    # np.maximum prevents 0/0 division evaluation before np.where masks it
-    means = np.where(counts > 0, sums / np.maximum(counts, 1.0), np.nan)
-    return pd.Series(means, index=series.index) if hasattr(series, 'index') else means
 
 def alma(series, window, offset=0.85, sigma=6.0):
     """Arnaud Legoux Moving Average — exact match for TradingView ``ta.alma(src, len, offset, sigma)``.
@@ -313,42 +269,6 @@ def alma(series, window, offset=0.85, sigma=6.0):
     out[window - 1:] = windows @ w
     return pd.Series(out, index=idx) if idx is not None else out
 
-
-def zscore_clipped(series, window, clip=3.0):
-    """Z-score with rolling window and clipping — NaN-aware O(N) numpy cumsums."""
-    a = series.values if hasattr(series, 'values') else np.asarray(series, dtype=np.float64)
-    n = len(a)
-    if n == 0:
-        return series
-
-    valid = np.isfinite(a)
-    a_clean = np.where(valid, a, 0.0)
-
-    cs = np.cumsum(a_clean)
-    cs2 = np.cumsum(a_clean ** 2)
-    cs_valid = np.cumsum(valid.astype(np.float64))
-
-    cs_shifted = np.zeros(n, dtype=np.float64)
-    cs_shifted[window:] = cs[:-window]
-    cs2_shifted = np.zeros(n, dtype=np.float64)
-    cs2_shifted[window:] = cs2[:-window]
-    cv_shifted = np.zeros(n, dtype=np.float64)
-    cv_shifted[window:] = cs_valid[:-window]
-
-    sums = cs - cs_shifted
-    sums2 = cs2 - cs2_shifted
-    counts = cs_valid - cv_shifted
-
-    means = np.where(counts > 0, sums / np.maximum(counts, 1.0), 0.0)
-    var = np.where(counts > 1, (sums2 - (sums ** 2) / np.maximum(counts, 1)) / np.maximum(counts - 1, 1), 0.0)
-    stds = np.sqrt(np.maximum(var, 0))
-
-    with np.errstate(divide='ignore', invalid='ignore'):
-        z = np.where(stds > 1e-12, (a_clean - means) / stds, 0.0)
-
-    z = np.where(~valid, 0.0, z)
-    z = np.clip(z, -clip, clip)
-    return pd.Series(z, index=series.index) if hasattr(series, 'index') else z
 
 # ══════════════════════════════════════════════════════════════════════════════
 # v2.0 MATHEMATICAL PRIMITIVES
@@ -1471,7 +1391,7 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
         'Regime': regime_labels,
         # True for rows scored with borrowed (non-causal) warm-up statistics.
         # Every evaluation path filters these out; the chart still draws them
-        # so the Kalman and MSF chains stay continuous.
+        # so the Kalman, WaveTrend and Anumaan chains stay continuous.
         'Is_Warmup': np.arange(n) < min(min_warmup, n),
     })
 
@@ -1494,218 +1414,6 @@ def calculate_historical_mood(df, dependent_vars=None):
     engine's internals, so there is no swapped-globals path to invalidate.
     """
     return _calculate_historical_mood_impl(df, dependent_vars)
-
-
-# ══════════════════════════════════════════════════════════════════════════════
-# MSF-ENHANCED SPREAD INDICATOR
-# ══════════════════════════════════════════════════════════════════════════════
-
-def _calculate_msf_spread_impl(df, mood_col='Mood_Score', nifty_col='NIFTY', breadth_col='AD_RATIO'):
-    """
-    v2.0 MSF-Enhanced Spread Indicator.
-    
-    4 components (same purpose as v1.x — momentum/structure alignment detection):
-      1. Momentum  — NIFTY ROC z-score (price velocity)
-      2. Structure — Mood trend divergence + acceleration (mood curvature)
-      3. Regime    — Adaptive-threshold directional count (market character)
-      4. Flow      — Breadth divergence from mean (participation width)
-    
-    v2.0 changes:
-      - Regime threshold adapts to local volatility (was: fixed 0.0033)
-      - Inverse-variance weighting (was: fixed 30/25/25/20)
-        Stable components get more weight — minimum-variance portfolio of signals.
-    """
-    start_time = time.time()
-    result = pd.DataFrame(index=df.index)
-    n = len(df)
-    
-    # Missing sources used to be replaced with constants (or, for NIFTY,
-    # with the mood score itself). Both choices produced a plausible-looking
-    # but meaningless oscillator. Absence is now recorded so the component is
-    # excluded from the composite and reported to the user.
-    missing_sources: list[str] = []
-    mood = df[mood_col].values if mood_col in df.columns else np.zeros(n)
-    if nifty_col in df.columns:
-        nifty = df[nifty_col].values
-    else:
-        missing_sources.append(nifty_col)
-        nifty = np.full(n, np.nan)
-    if breadth_col in df.columns:
-        breadth = df[breadth_col].values
-    else:
-        missing_sources.append(breadth_col)
-        breadth = np.full(n, np.nan)
-    
-    mood_series = pd.Series(mood, index=df.index)
-    nifty_series = pd.Series(nifty, index=df.index)
-    breadth_series = pd.Series(breadth, index=df.index)
-    
-    if n == 0:
-        console.failure("MSF Spread", "received an empty DataFrame — no rows to process")
-        return result
-
-    if missing_sources and not _CALIBRATION_QUIET:
-        console.issue(
-            "SCHEMA", "MSF Spread",
-            f"source column(s) absent: {', '.join(missing_sources)} — "
-            f"the dependent component(s) will be excluded from the composite",
-        )
-    
-    # ── Component 1: Momentum (NIFTY ROC z-score) ──────────────────────
-    roc_raw = nifty_series.pct_change(MSF_ROC_LEN)
-    roc_z = zscore_clipped(roc_raw, MSF_WINDOW, MSF_ZSCORE_CLIP)
-    momentum_norm = sigmoid(roc_z, 1.5)
-
-    # ── Component 2: Structure (Mood trend divergence + acceleration) ──
-    trend_fast = rolling_mean_fast(mood_series, 5)
-    trend_slow = rolling_mean_fast(mood_series, MSF_WINDOW)
-    trend_diff_z = zscore_clipped(trend_fast - trend_slow, MSF_WINDOW, MSF_ZSCORE_CLIP)
-    mood_accel_raw = mood_series.diff(5).diff(5)
-    mood_accel_z = zscore_clipped(mood_accel_raw, MSF_WINDOW, MSF_ZSCORE_CLIP)
-    structure_z = (trend_diff_z + mood_accel_z) / np.sqrt(2.0)
-    structure_norm = sigmoid(structure_z, 1.5)
-
-    # ── Component 3: Regime (Adaptive threshold) ────────────────────────
-    # v1.x: fixed 0.0033 threshold. v2.0: scales with local volatility.
-    # A move is "directional" only if it exceeds half a local std.
-    pct_vals = nifty_series.pct_change().fillna(0).values
-    
-    cs_pct = np.cumsum(pct_vals)
-    cs2_pct = np.cumsum(pct_vals**2)
-    cs_pct_shift = np.zeros(n, dtype=np.float64)
-    cs_pct_shift[MSF_WINDOW:] = cs_pct[:-MSF_WINDOW]
-    cs2_pct_shift = np.zeros(n, dtype=np.float64)
-    cs2_pct_shift[MSF_WINDOW:] = cs2_pct[:-MSF_WINDOW]
-    
-    sums_pct = cs_pct - cs_pct_shift
-    sums2_pct = cs2_pct - cs2_pct_shift
-    counts_pct = np.minimum(np.arange(1, n + 1), MSF_WINDOW)
-    
-    var_pct = (sums2_pct - (sums_pct**2) / counts_pct) / np.maximum(counts_pct - 1, 1)
-    rolling_vol = np.sqrt(np.maximum(var_pct, 0))
-    
-    rolling_vol[:4] = 0.003  # min_periods=5 fallback
-    rolling_vol = np.where(rolling_vol < 1e-12, 0.003, rolling_vol)
-    adaptive_threshold = np.clip(rolling_vol * 0.5, 0.001, None)
-
-    regime_signals = np.where(pct_vals > adaptive_threshold, 1,
-                     np.where(pct_vals < -adaptive_threshold, -1, 0))
-    # Windowed sum (not cumsum) — prevents unbounded growth that creates
-    # trend artifacts when cumsum drifts far from its rolling mean.
-    regime_count = pd.Series(regime_signals, index=df.index).rolling(MSF_WINDOW, min_periods=1).sum()
-    regime_raw = regime_count - rolling_mean_fast(regime_count, MSF_WINDOW)
-    regime_z = zscore_clipped(regime_raw, MSF_WINDOW, MSF_ZSCORE_CLIP)
-    regime_norm = sigmoid(regime_z, 1.5)
-
-    # ── Component 4: Breadth Flow ───────────────────────────────────────
-    breadth_ma = rolling_mean_fast(breadth_series, MSF_WINDOW)
-    # Guard against near-zero denominators (not just exact zero)
-    breadth_ma_safe = breadth_ma.where(breadth_ma.abs() > 1e-6, 1.0)
-    breadth_ratio = breadth_series / breadth_ma_safe
-    breadth_z = zscore_clipped(breadth_ratio - 1, MSF_WINDOW, MSF_ZSCORE_CLIP)
-    flow_norm = sigmoid(breadth_z, 1.5)
-    
-    # ── Inverse-Variance Weighting (causal + guarded) ───────────────────
-    # Markowitz for signals: stable (low variance) components get more weight.
-    #
-    # Two defects are fixed here.
-    #
-    # 1. LOOK-AHEAD. Weights were derived from the variance of the LAST 60
-    #    rows and applied across all of history, so historical MSF values
-    #    shifted every time new data arrived (measured: up to 0.52 on a +/-5
-    #    band). The variance is now EXPANDING — the weight at time t uses
-    #    only observations up to t.
-    #
-    # 2. DEGENERATE CAPTURE. A component with zero variance took
-    #    1/1e-6 = 1e6 inverse-variance and won ~100% of the weight; because a
-    #    constant component is identically zero after the z-score/sigmoid
-    #    chain, the whole composite collapsed to a flat line (measured std
-    #    0.0001 versus a healthy 1.95). A missing AD_RATIO column alone was
-    #    enough to trigger it. Weights are now clamped to
-    #    [MSF_MIN_WEIGHT, MSF_MAX_WEIGHT] and renormalised, and any component
-    #    whose full-sample std falls below MSF_DEGENERATE_STD is reported.
-    components = {
-        'momentum': momentum_norm,
-        'structure': structure_norm,
-        'regime': regime_norm,
-        'flow': flow_norm,
-    }
-    names = list(components)
-    comp_mat = np.column_stack([
-        np.asarray(components[k].values if hasattr(components[k], 'values') else components[k],
-                   dtype=np.float64)
-        for k in names
-    ])
-    comp_mat = np.where(np.isfinite(comp_mat), comp_mat, 0.0)
-
-    # Components that carry no information at all over the full sample.
-    full_std = comp_mat.std(axis=0)
-    degenerate = [names[i] for i in range(len(names)) if full_std[i] < MSF_DEGENERATE_STD]
-
-    # Expanding mean/variance per component, O(N) via cumulative sums.
-    counts = np.arange(1, n + 1, dtype=np.float64)[:, None]
-    cs = np.cumsum(comp_mat, axis=0)
-    cs2 = np.cumsum(comp_mat ** 2, axis=0)
-    exp_var = (cs2 - (cs ** 2) / counts) / np.maximum(counts - 1.0, 1.0)
-    exp_var = np.maximum(exp_var, 1e-6)
-
-    inv_var = 1.0 / exp_var
-    w = inv_var / inv_var.sum(axis=1, keepdims=True)
-
-    # Clamp, then renormalise. Iterate twice so a clamp on one component
-    # cannot push another back outside the band.
-    for _ in range(2):
-        w = np.clip(w, MSF_MIN_WEIGHT, MSF_MAX_WEIGHT)
-        w = w / w.sum(axis=1, keepdims=True)
-
-    # Equal weights until there is enough history to estimate variance.
-    warm = min(MSF_MIN_WARMUP, n)
-    w[:warm, :] = 1.0 / len(names)
-
-    # A dead component contributes nothing but must not absorb weight from
-    # the live ones either — zero it out and redistribute.
-    if degenerate:
-        for i, name in enumerate(names):
-            if name in degenerate:
-                w[:, i] = 0.0
-        row_sum = w.sum(axis=1, keepdims=True)
-        w = np.where(row_sum > 1e-12, w / np.maximum(row_sum, 1e-12), 1.0 / len(names))
-
-    msf_raw = np.sum(w * comp_mat, axis=1)
-    msf_spread = pd.Series(msf_raw * MSF_SCALE, index=df.index)
-
-    result['msf_spread'] = msf_spread
-    result['momentum']   = momentum_norm  * MSF_SCALE
-    result['structure']  = structure_norm * MSF_SCALE
-    result['regime']     = regime_norm    * MSF_SCALE
-    result['flow']       = flow_norm      * MSF_SCALE
-
-    # Latest weights, for the console line and the component breakdown card.
-    weights = {name: float(w[-1, i]) for i, name in enumerate(names)}
-    result.attrs['weights'] = weights
-    result.attrs['degenerate_components'] = degenerate
-
-    weight_str = '  '.join(f"{k}={v:.0%}" for k, v in weights.items())
-    if not _CALIBRATION_QUIET:
-        console.detail(
-            f"MSF Spread complete — {time.time() - start_time:.2f}s  ·  "
-            f"Latest inverse-variance weights: {weight_str}"
-        )
-        if degenerate:
-            console.issue(
-                "DATA",
-                "MSF Spread",
-                f"{len(degenerate)} component(s) carry no signal and were excluded: "
-                f"{', '.join(degenerate)}. Check the source columns "
-                f"({', '.join(sorted(set(MSF_SOURCE_COLUMNS.values())))}) in the sheet.",
-            )
-    return result
-
-
-@st.cache_data(max_entries=5, show_spinner=False)
-def calculate_msf_spread(df, mood_col='Mood_Score', nifty_col='NIFTY', breadth_col='AD_RATIO'):
-    """Cached public entry — delegates to ``_calculate_msf_spread_impl``."""
-    return _calculate_msf_spread_impl(df, mood_col, nifty_col, breadth_col)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1821,8 +1529,8 @@ def calculate_wavetrend(df, source_col: str = 'Mood_Score'):
 # ANUMAAN  (anumaan.pine v2.8 on the Mood Score)
 # ══════════════════════════════════════════════════════════════════════════════
 # The engine and what its adaptation changes are in core/anumaan.py. Its
-# series join the mood frame under an ``AN_`` prefix, as MSF_Spread and WT1/WT2
-# do, so the chart's window slices them with everything else.
+# series join the mood frame under an ``AN_`` prefix, as WT1/WT2 do, so the
+# chart's window slices them with everything else.
 
 @st.cache_data(max_entries=5, show_spinner=False)
 def calculate_anumaan(df, source_col: str = 'Mood_Score') -> pd.DataFrame:
@@ -1888,7 +1596,7 @@ def find_similar_periods(
         return []
 
     # ── Feature vectors ─────────────────────────────────────────────────
-    nifty_roc = df['NIFTY'].pct_change(MSF_ROC_LEN).fillna(0).values
+    nifty_roc = df['NIFTY'].pct_change(SIMILAR_ROC_LEN).fillna(0).values
     hist_pos = np.array([df.index.get_loc(i) for i in historical.index], dtype=int)
 
     current_features = [latest['Mood_Score'], latest['Mood_Volatility']]
@@ -2048,8 +1756,8 @@ def _compute_engine_output(
     raw_df: pd.DataFrame,
     selected_preds,
     prog_slot,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return (mood_df, msf_df), session-cached by input fingerprint.
+) -> pd.DataFrame:
+    """Return the engine-output frame, session-cached by input fingerprint.
 
     The engine ALWAYS runs on factory hyperparameters. Intelligence Mode
     no longer tunes structural hyperparameters (that approach was 1000×
@@ -2065,17 +1773,16 @@ def _compute_engine_output(
     cached_fp = st.session_state.get("_engine_fp")
     if cached_fp == fp:
         cached_mood = st.session_state.get("_engine_mood_df")
-        cached_msf  = st.session_state.get("_engine_msf_df")
-        if cached_mood is not None and cached_msf is not None:
+        if cached_mood is not None:
             # A replay of output this session already holds: its trace was printed when it
             # was computed, so this rerun stays quiet.
             console.drop()
             _progress_bar(
                 prog_slot, 90,
                 "Engine Output Cached",
-                "Re-using mood + MSF frames from this session",
+                "Re-using the engine frame from this session",
             )
-            return cached_mood, cached_msf
+            return cached_mood
 
     # ── Compute mood ────────────────────────────────────────────────────
     console.release()          # real work: print the held header and phases, then go live
@@ -2104,29 +1811,12 @@ def _compute_engine_output(
     console.checkpoint("Mood frame integrity", "OK")
     console.end_phase("Sentiment Engine")
 
-    # ── Compute MSF Spread ──────────────────────────────────────────────
-    console.start_phase("MSF Spread", num=4, total=total_phases)
-    console.step(4, "Momentum · Structure · Regime · Flow (inverse-variance weights)")
-    _progress_bar(prog_slot, 80, "Computing MSF Spread", "Momentum · Structure · Regime · Flow")
-    msf_df = calculate_msf_spread(mood_df)
-    mood_df["MSF_Spread"] = msf_df["msf_spread"].values if not msf_df.empty else 0
-    # A component with no variance is excluded from the composite rather than
-    # capturing all of the inverse-variance weight. Record it so the view can
-    # tell the user their oscillator is running on fewer inputs.
-    _degenerate = list(msf_df.attrs.get("degenerate_components", []))
-    st.session_state["_msf_degenerate"] = _degenerate
-    if _degenerate:
-        console.warning(
-            f"MSF running on {4 - len(_degenerate)}/4 components — "
-            f"no signal in: {', '.join(_degenerate)}"
-        )
-    latest_msf = float(mood_df["MSF_Spread"].iloc[-1]) if not mood_df.empty else 0.0
-    console.success(f"MSF Spread computed: {latest_msf:+.2f}")
-    console.end_phase("MSF Spread")
-
+    # ── Studies on the score: WaveTrend and Anumaan ─────────────────────
+    console.start_phase("WaveTrend & Anumaan", num=4, total=total_phases)
+    console.step(4, "WaveTrend on the Mood Score · Anumaan learned cone")
     # ── Compute WaveTrend (LazyBear · Mood-driven) ──────────────────────
     _progress_bar(
-        prog_slot, 87,
+        prog_slot, 80,
         "Computing WaveTrend",
         f"LazyBear · Mood-driven · n1={WT_CHANNEL_LEN}, n2={WT_AVERAGE_LEN}",
     )
@@ -2160,21 +1850,20 @@ def _compute_engine_output(
             f"{rec.get('touch_lo', float('nan')):.1%} / {rec.get('touch_hi', float('nan')):.1%} "
             f"(target {ANUMAAN_TOUCH:.0f}%)"
         )
+    console.end_phase("WaveTrend & Anumaan")
     console.detail("Engine output cached for session — subsequent UI interactions are instant")
 
     # ── Persist into session cache ──────────────────────────────────────
     st.session_state["_engine_fp"]      = fp
     st.session_state["_engine_mood_df"] = mood_df
-    st.session_state["_engine_msf_df"]  = msf_df
 
-    return mood_df, msf_df
+    return mood_df
 
 
 def _invalidate_engine_cache() -> None:
     """Drop session-cached engine frames. Call when inputs change
     (data refreshed, predictor set changed)."""
-    for k in ("_engine_fp", "_engine_mood_df", "_engine_msf_df",
-              "_validation", "_msf_degenerate", "_wt_bands"):
+    for k in ("_engine_fp", "_engine_mood_df", "_validation", "_wt_bands"):
         st.session_state.pop(k, None)
 
 
@@ -2188,7 +1877,7 @@ def _clear_engine_caches() -> None:
     the data this app owns.
     """
     for fn in (load_data, calculate_anchor_correlations, calculate_historical_mood,
-               calculate_msf_spread, calculate_wavetrend, find_similar_periods):
+               calculate_wavetrend, calculate_anumaan, find_similar_periods):
         try:
             fn.clear()
         except Exception:  # pragma: no cover — older Streamlit without .clear()
@@ -2413,7 +2102,7 @@ def main():
     console.success("Correlations computed")
     console.end_phase("Correlation Engine")
 
-    mood_df, msf_df = _compute_engine_output(raw_df, selected_preds, progress_slot)
+    mood_df = _compute_engine_output(raw_df, selected_preds, progress_slot)
     _progress_bar(progress_slot, 100, "Ready", "All stages complete")
     time.sleep(0.12)
     progress_slot.empty()
@@ -2428,7 +2117,6 @@ def main():
         "Predictors":     f"{len(selected_preds)} active",
         "Rows":           f"{len(mood_df):,}",
         "Mood Score":     f"{latest['Mood_Score']:+.2f} ({latest.get('Mood', '—')})",
-        "MSF Spread":     f"{latest['MSF_Spread']:+.2f}",
         "Regime":         str(latest.get("Regime", "Unknown")),
         "OU Half-Life":   f"{latest.get('OU_Half_Life', 0):.0f}d",
         "Hurst":          f"{latest.get('Hurst', 0.5):.2f}",
@@ -2498,14 +2186,6 @@ def main():
                     "Every reading on this screen describes that date, not the current "
                     "market. Update the source sheet, then press Refresh data.",
         })
-    _degenerate = st.session_state.get("_msf_degenerate") or []
-    if _degenerate:
-        notices.append({
-            "kind": "warning", "title": "Degraded oscillator",
-            "body": f"MSF Spread is running on {4 - len(_degenerate)} of 4 components — no "
-                    f"signal in {', '.join(_degenerate)}. Check that NIFTY and AD_RATIO are "
-                    "populated in the source sheet.",
-        })
     _warm = warmup_note(mood_df)
     if _warm:
         notices.append({"kind": "info", "title": "Warm-up rows present", "body": _warm})
@@ -2536,7 +2216,6 @@ def main():
                          "neg": "danger"}.get(_status_tone, "neutral"),
             meta_items=[
                 ("Mood", f"{_mood:+.1f}"),
-                ("MSF", f"{float(latest['MSF_Spread']):+.2f}"),
                 ("Regime", str(latest.get("Regime", "Unknown"))),
                 ("Window", selected_tf),
                 ("As of", fmt.when(latest_date, "%d %b %Y")),
@@ -2566,7 +2245,7 @@ def main():
     def _page_mood() -> None:
         _shell()
         _safe("Mood Engine", lambda: render_mood(
-            mood_df, msf_df, timeframes=TIMEFRAMES, mood_scale=MOOD_SCALE,
+            mood_df, timeframes=TIMEFRAMES, mood_scale=MOOD_SCALE,
             ou_proj_days=OU_PROJ_DAYS))
         _render_footer()
 
