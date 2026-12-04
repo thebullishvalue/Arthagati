@@ -18,7 +18,7 @@ The [README](../README.md) is the overview; this is the detail.
 ┌─────────────────────────────────────────────────────────────────────┐
 │   MOOD SCORE PIPELINE (5-Layer Engine)                              │
 │   L1: Walk-Fwd Corr · L2: Entropy Weighting · L3: Adaptive Pctile   │
-│   L4: Probit Scale · L5: Kalman Smoothing                           │
+│   L4: OU Normalization · L5: Kalman Smoothing                       │
 └────────────────────────────┬────────────────────────────────────────┘
                              │
                              ▼
@@ -52,13 +52,13 @@ The [README](../README.md) is the overview; this is the detail.
 
 ### Mood Score Pipeline
 
-Five processing layers transform raw market data into a bounded sentiment score:
+Five processing layers transform raw market data into a normalised sentiment score:
 
 ```
 Raw Data ──► L1: Walk-Forward Correlations ──► L2: Entropy Weighting
                                                   │
                                                   ▼
-             L5: Kalman Smoothing ◄── L4: Probit Scale ◄── L3: Adaptive Percentiles
+             L5: Kalman Smoothing ◄── L4: OU Normalization ◄── L3: Adaptive Percentiles
                                                   │
                                                   ▼
                                          Mood Score [−100, +100]
@@ -86,32 +86,19 @@ Raw Data ──► L1: Walk-Forward Correlations ──► L2: Entropy Weighting
 - Decay-weighted empirical CDF over a Fenwick tree of value ranks: **O(N log N)**
 - Writing `w_i = exp(-λt)·exp(λi)`, the `exp(-λt)` factor cancels between
   numerator and denominator, leaving a prefix-sum over rank
-- Half-life: `PCT_HALF_LIFE` = 1260 days (~5 trading years)
-- Answers: *"Where is PE today against its own history?"*, with the last five
-  years weighted most. A 1-year memory (v2.13 and earlier) turned the score
-  into "PE against the past year", an oscillator; measured on the reference
-  sheet the edge rises to a 4-5 year half-life and is flat beyond it
-- **The anchor is spliced** across PE methodology breaks (`PE_METHOD_BREAKS`).
-  On 2021-03-31 NSE moved NIFTY's PE to consolidated earnings: implied
-  earnings jump 20.5% in a day, against a largest other daily move of 8.5% in
-  twenty years. History before the break is scaled by that day's jump (×0.830),
-  so later rows compare like with like; earlier rows score exactly as before.
-  PE shown elsewhere in the app is as the sheet has it
+- Half-life: `PCT_HALF_LIFE` = 252 days (~1 trading year)
+- Answers: *"Where is PE today vs recent history?"* — not vs all-time
 
-#### Layer 4 — Probit Scale
-- The composite is a weighted average of centred percentiles (1 − 2p) in
-  [−1, 1]. Read back as a percentile `p = (1 − raw) / 2`, the score is
-  `−MOOD_SCALE · probit(p)`, clipped to ±100: how many standard deviations
-  PE sits from the middle of its history, × 30
-- A fixed map, so it cannot reorder days. Until v2.14.0 this layer was an OU
-  rescale whose expanding estimates (μ = a/(1 − b) at b ≈ 0.98) drifted within
-  a year and added a slow trend to the score; on the reference sheet that
-  cost correlation with forward returns in 19 of 20 years
-- With predictors, the composite is half anchor and half an *average* of
-  predictor percentiles, which pulls it toward the middle: under the Measured
-  profile 85% of days read Neutral
-- OU is still fitted, to the finished score, as a diagnostic: θ, the
-  equilibrium μ in score points, the half-life, and the forward projection
+#### Layer 4 — Ornstein-Uhlenbeck Normalisation
+- Models mood as mean-reverting diffusion: `dx = θ(μ − x)dt + σdW`
+- Kendall-Marriott-Pope first-order bias correction on AR(1) coefficient
+- Per-observation residual RSS (correct under expanding AR(1) coefficients)
+- Rescales by stationary std: `(x − μ) / (σ/√2θ) × MOOD_SCALE` → **[−100, +100]**
+- **Scope note**: the input is already an expanding z-score, so the stationary
+  std is ≈ 1 (measured 1.09) and this layer's effect on the *score* is a few
+  percent — the −100…+100 range comes from `MOOD_SCALE`. Layer 4 earns its
+  place through the diagnostics it produces (θ, μ, half-life, and the forward
+  reversion projection), not through the rescaling.
 
 #### Layer 5 — Kalman Smoothing
 - 1D fading-memory Kalman filter (Sorenson-Sacks)
@@ -215,27 +202,20 @@ Nothing is fitted, so there is nothing to overfit.
 
 Horizons longer than the holdout can support are reported as **descriptive**
 and marked `*` in the view — never folded into the verdict. On 20 years of
-NIFTY, a 1,264-row holdout supports +20D, +60D and +125D; +250D is shown
+NIFTY, a 1,246-row holdout supports +20D and +60D; +125D and +250D are shown
 but not validated.
 
-**Result on the reference sheet** (NIFTY, 2006-06-08 → 2026-12-03, holdout
-from 2021-10-26, Measured profile, v2.14.0):
+**Result on the reference sheet** (NIFTY, 2006–2026, holdout 2021–2026):
 
 ```
 verdict        Edge Confirmed
-holdout rho    +0.640   (p = 0.005, 200 permutations)
-−PE baseline   +0.624   margin +0.016
-by horizon     +20D +0.50   +60D +0.75   +125D +0.67   +250D +0.61*
+holdout rho    +0.538   (p = 0.005, 200 permutations)
+−PE baseline   +0.532   margin +0.006
+by horizon     +20D +0.42   +60D +0.66   +125D +0.47*  +250D +0.64*
 ```
 
 **Read the margin.** The edge is real and significant, and it is almost
-entirely the PE anchor. On the same cut the anchor alone (spliced PE, 5-year
-memory, probit scale, no predictors) scores +0.611. That cut happens to favour
-Measured: averaged over 21 re-cuts of the holdout blocks, every profile scores
-below the anchor alone (Measured −0.022, Broad −0.024, Breadth −0.205), and none
-is better in most of the twenty calendar years.
-
-The v2.13 ablation (2026-08-18 sheet, 1-year memory, OU rescale):
+entirely the PE anchor. An ablation across the whole pipeline:
 
 | Signal | dev rho | holdout rho |
 |---|---|---|
@@ -412,12 +392,8 @@ The gviz endpoint works without authentication.
 |----------|---------|---------|
 | `DATA_TTL` | 3600s | Cache TTL for Sheets fetch |
 | `CORR_HALF_LIFE` | 504d | Spearman recency weight decay |
-| `PCT_HALF_LIFE` | 1260d | Adaptive ECDF recency weight decay (~5 years) |
-| `MOOD_SCALE` | 30.0 | Score points per standard deviation of the probit scale |
-| `MOOD_P_CLIP` | 0.001 | Percentile clip before the probit (\|score\| ≤ ~93) |
-| `PE_METHOD_BREAKS` | 2021-03-31 | PE basis changes the anchor is spliced across |
-| `PE_BREAK_MIN_JUMP` | 10% | A break is applied only if implied earnings moved more that day |
-| `MOOD_BAND_INNER / _OUTER` | 30 / 60 | Bullish/Bearish and Very bands: 1 and 2 standard deviations |
+| `PCT_HALF_LIFE` | 252d | Adaptive ECDF recency weight decay |
+| `MOOD_SCALE` | 30.0 | OU signal → mood score scaling |
 | `KALMAN_CI_Z` | 1.96 | Confidence band width (~95%) |
 | `KALMAN_HALF_LIFE` | 126d | Kalman fading memory |
 | `CORR_MIN_WARMUP` | 252 | Warm-up length; earlier rows flagged `Is_Warmup` |
@@ -519,8 +495,7 @@ Quality OK** — a profile that failed the gate is never treated as fresh.
 
 ### OU Forward Projection
 The mood chart extends a dotted line 90 days beyond the last data point
-showing the Ornstein-Uhlenbeck expected reversion path, with θ and μ fitted
-to the finished score in score points:
+showing the Ornstein-Uhlenbeck expected reversion path:
 `E[mood(t+n)] = μ + (mood_current − μ) · exp(−θ · n)`.
 
 ### Kalman Confidence Bands

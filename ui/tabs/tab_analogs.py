@@ -23,7 +23,6 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from config import MOOD_BAND_INNER, MOOD_BAND_OUTER
 from ui import format as fmt
 from ui.components import (
     MIN_PRECEDENT_N,
@@ -48,15 +47,15 @@ def _classify(mood: float) -> tuple[str, str, str, str]:
     """Map the mood at T to (tier class, chip tone, label, bar fill class).
 
     Describes WHERE valuation sat, not what happened next; the forward tiles
-    carry the realised outcome. Same bands as the Mood Score's own labels.
+    carry the realised outcome.
     """
-    if mood >= MOOD_BAND_OUTER:
+    if mood >= 45:
         return "tier-strong-buy", "success", "Deep Value", "fill-strong-buy"
-    if mood >= MOOD_BAND_INNER:
+    if mood >= 20:
         return "tier-buy", "success", "Cheap", "fill-buy"
-    if mood <= -MOOD_BAND_OUTER:
+    if mood <= -45:
         return "tier-caution", "danger", "Very Rich", "fill-caution"
-    if mood <= -MOOD_BAND_INNER:
+    if mood <= -20:
         return "tier-caution", "danger", "Rich", "fill-caution"
     return "tier-hold", "neutral", "Fair", "fill-hold"
 

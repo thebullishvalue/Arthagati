@@ -8,7 +8,7 @@ Physics-informed quantitative market-mood engine.
 Pipeline (per Run Analysis):
     1. Data ingestion         — Google Sheets gviz API
     2. Correlation engine     — Decay-weighted Spearman vs PE & EY anchors
-    3. Sentiment engine       — PE percentile (5-year memory) → probit scale + Kalman
+    3. Sentiment engine       — OU normalisation + Kalman smoothing
     4. WaveTrend              — Mood-Score-driven secondary oscillator
     5. Anumaan                — anumaan.pine on the Mood Score: a learned 80% cone,
                                 its surprise, and the trend and risk tapes
@@ -35,7 +35,6 @@ import pandas as pd
 import pytz
 import requests
 import streamlit as st
-from scipy.stats import norm
 
 # ── Make ui/ + core/ importable when running `streamlit run arthagati.py`
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -178,9 +177,6 @@ from config import (  # noqa: E402
     STALE_DATA_DAYS,
     MOOD_BAND_INNER,
     MOOD_BAND_OUTER,
-    MOOD_P_CLIP,
-    PE_METHOD_BREAKS,
-    PE_BREAK_MIN_JUMP,
 )
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1039,82 +1035,16 @@ def calculate_anchor_correlations(df, anchor, dependent_vars=None):
     
     return pd.DataFrame(correlations)
 
-def splice_pe_breaks(df) -> tuple[np.ndarray, np.ndarray, list[tuple[str, float]]]:
-    """The PE and EY anchors on one earnings basis.
-
-    Each date in ``PE_METHOD_BREAKS`` is a day the sheet's PE changed basis
-    rather than value (2021-03-31: NSE's move to consolidated earnings). The
-    jump the sheet shows that day, net of NIFTY's own move,
-
-        f = (PE[t] / PE[t-1]) / (NIFTY[t] / NIFTY[t-1])
-
-    scales all PE before it (EY by 1/f). One constant over the whole earlier
-    history leaves every earlier row's percentile, and so its score,
-    unchanged; only later rows now compare against history on their own
-    basis. A break is applied only when implied earnings moved by more than
-    ``PE_BREAK_MIN_JUMP`` that day, so a sheet whose history was already
-    restated is left alone. Returns (pe, ey, [(date, f), ...] applied).
-    """
-    pe = df["NIFTY50_PE"].to_numpy(dtype=np.float64).copy()
-    ey = df["NIFTY50_EY"].to_numpy(dtype=np.float64).copy()
-    nifty = df["NIFTY"].to_numpy(dtype=np.float64)
-    dates = pd.to_datetime(df["DATE"]).to_numpy()
-    applied: list[tuple[str, float]] = []
-    for d in PE_METHOD_BREAKS:
-        i = int(np.searchsorted(dates, np.datetime64(pd.Timestamp(d))))
-        if i <= 0 or i >= len(pe) or (pd.Timestamp(dates[i]) - pd.Timestamp(d)).days > 7:
-            continue
-        with np.errstate(divide="ignore", invalid="ignore"):
-            f = (pe[i] / pe[i - 1]) / (nifty[i] / nifty[i - 1])
-        if not np.isfinite(f) or f <= 0 or abs(np.log(f)) < np.log1p(PE_BREAK_MIN_JUMP):
-            continue
-        pe[:i] *= f
-        ey[:i] /= f
-        applied.append((d, float(f)))
-    return pe, ey, applied
-
-
-def _ou_fit(y: np.ndarray) -> tuple[float, float, float]:
-    """Ornstein-Uhlenbeck fit of a daily series, as a DIAGNOSTIC.
-
-    AR(1) by least squares with the Kendall-Marriott-Pope bias correction,
-    mapped to dx = θ(μ − x)dt + σdW. Returns (θ, μ, σ) in the series' own
-    units. Until v2.14.0 this fit also rescaled the score; it now only
-    describes it (half-life, equilibrium, the forward projection).
-    """
-    y = np.asarray(y, dtype=np.float64)
-    y = y[np.isfinite(y)]
-    if len(y) < 50:
-        return 0.05, 0.0, 1.0
-    x0, x1 = y[:-1], y[1:]
-    m = len(x0)
-    vx = np.sum((x0 - x0.mean()) ** 2)
-    b_hat = float(np.sum((x0 - x0.mean()) * (x1 - x1.mean())) / max(vx, 1e-12))
-    b = float(np.clip(b_hat + (1.0 + 3.0 * b_hat) / m, 1e-6, 1.0 - 1e-6))
-    a = x1.mean() - b * x0.mean()
-    theta = float(np.clip(-np.log(b), 1e-4, 10.0))
-    mu = float(a / (1.0 - b))
-    var_eps = float(np.mean((x1 - a - b * x0) ** 2))
-    sigma = float(np.sqrt(max(2.0 * theta * var_eps / max(1.0 - b * b, 1e-12), 1e-12)))
-    return theta, mu, sigma
-
-
 def _calculate_historical_mood_impl(df, dependent_vars=None):
     """
-    Mood Score Engine — 5-layer architecture with walk-forward weights.
-
-    v2.14.0: the anchor is PE spliced across methodology breaks
-    (``splice_pe_breaks``); Layer 3's memory is five years; Layer 4 maps the
-    composite percentile to the score with a fixed probit, replacing the OU
-    rescale, and the OU fit is now a diagnostic of the finished score.
+    v2.3 Mood Score Engine — 5-layer architecture with walk-forward weights.
 
     Fixes vs v2.2:
       - Layers 1+2 now use EXPANDING-WINDOW correlations and entropy at periodic
         checkpoints (CORR_REBALANCE_PERIOD), eliminating look-ahead bias.
       - Layer 3 percentile semantics corrected: adjustments are symmetric [-1,+1]
         around zero (was [0,+1], creating asymmetric bearish/bullish capacity).
-      - Layer 4 OU bias correction applied (Kendall-Marriott-Pope on AR(1) coef);
-        since v2.14.0 the fit describes the score rather than rescaling it.
+      - Layer 4 OU bias correction applied (Kendall-Marriott-Pope on AR(1) coef).
       - Layer 5 Kalman uses its own half-life (KALMAN_HALF_LIFE), decoupled from PCT.
 
     Diagnostics (output-only, do NOT modify the score):
@@ -1139,11 +1069,8 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     # These are already expanding-window (no look-ahead).
     pct_hl = min(PCT_HALF_LIFE, n // 2) if n > 20 else max(n // 2, 5)
 
-    # The anchors on one earnings basis (see splice_pe_breaks).
-    anchor_pe, anchor_ey, _breaks = splice_pe_breaks(df)
-
-    pe_percentiles = adaptive_percentile(anchor_pe, half_life=pct_hl)
-    ey_percentiles = adaptive_percentile(anchor_ey, half_life=pct_hl)
+    pe_percentiles = adaptive_percentile(df['NIFTY50_PE'].values, half_life=pct_hl)
+    ey_percentiles = adaptive_percentile(df['NIFTY50_EY'].values, half_life=pct_hl)
 
     var_percentiles = {}
     for var in vars_to_check:
@@ -1152,6 +1079,9 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     # ── Layers 1+2: Walk-Forward Correlations & Entropy ───────────────
     # At each checkpoint, compute expanding Spearman correlations and expanding
     # entropy using ONLY data available up to that point — no look-ahead.
+    anchor_pe = df['NIFTY50_PE'].values
+    anchor_ey = df['NIFTY50_EY'].values
+
     min_warmup = min(CORR_MIN_WARMUP, n // 2) if n > 50 else max(n // 3, 10)
     rebal = max(min(CORR_REBALANCE_PERIOD, max((n - min_warmup) // 3, 1)), 1)
 
@@ -1304,25 +1234,78 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     total_strength = np.where(total_strength > 0, total_strength, 1.0)
     raw_mood = (pe_strength_arr / total_strength) * pe_scores + (ey_strength_arr / total_strength) * ey_scores
 
-    # ── Layer 4: to the score's scale ───────────────────────────────────
-    # raw_mood is a weighted average of centred percentiles (1 − 2p) in
-    # [−1, 1]; read back as a percentile it is p = (1 − raw) / 2, and the
-    # score is how many standard deviations that sits from the middle,
-    # × MOOD_SCALE. A fixed map, so it cannot reorder days.
-    #
-    # Until v2.14.0 this layer was an OU rescale: an expanding z-score, then
-    # (x − μ_t) / (σ_t/√2θ_t) with μ_t = a/(1 − b) re-estimated every row at
-    # b ≈ 0.98. Those estimates drift within a year and add a slow time trend
-    # to the score. On the reference sheet that cost correlation with forward
-    # NIFTY returns in 19 of 20 years and helped in none worth the name
-    # (+0.004 in 2021); a percentile's centre and spread are already known.
-    p_equiv = np.clip((1.0 - raw_mood) / 2.0, MOOD_P_CLIP, 1.0 - MOOD_P_CLIP)
-    mood_scores = np.clip(-MOOD_SCALE * norm.ppf(p_equiv), -100.0, 100.0)
+    # ── Layer 4: OU Normalization ───────────────────────────────────────
+    # Expanding z-score to get rough scale
+    counts = np.arange(1, n + 1)
+    cum_sum = np.cumsum(raw_mood)
+    expanding_mean = cum_sum / counts
 
-    # OU as a DIAGNOSTIC of the finished score, past the warm-up: its
-    # reversion speed, equilibrium and noise, for the half-life reading and
-    # the forward projection. In score points.
-    theta, mu, sigma_ou = _ou_fit(mood_scores[min(min_warmup, n):])
+    cum_sq_sum = np.cumsum(raw_mood ** 2)
+    var_expanding = (cum_sq_sum - (cum_sum ** 2) / counts) / np.maximum(counts - 1, 1)
+    expanding_std = np.maximum(np.sqrt(np.maximum(var_expanding, 0)), 1e-6)
+    expanding_std[0] = 1.0
+
+    rough_scaled = (raw_mood - expanding_mean) / expanding_std
+
+    # Vectorised Expanding OU Estimation with bias correction.
+    #
+    # H2 Fix: The previous algebraic expanding RSS (cumsum(y²) + n·a² + ...)
+    # is only correct when (a, b) are constant; with per-step expanding estimates
+    # that change at every index, the cross-terms are inconsistent.
+    #
+    # Correct approach: compute the per-observation residual e²_i = (y_i − a_i − b_i·x_i)²
+    # using the current expanding (a, b) at each step, then EMA-smooth these squared
+    # residuals for a stable variance estimate.
+    ou_thetas = np.full(n, 0.05)
+    ou_mus = np.zeros(n)
+    ou_sigmas = np.ones(n)
+
+    x_ou = rough_scaled[:-1]
+    y_ou = rough_scaled[1:]
+    n_points = np.arange(1, n)
+
+    sum_x = np.cumsum(x_ou)
+    sum_y = np.cumsum(y_ou)
+    sum_x2 = np.cumsum(x_ou ** 2)
+    sum_xy = np.cumsum(x_ou * y_ou)
+
+    mean_x_ou = sum_x / n_points
+    mean_y_ou = sum_y / n_points
+
+    var_x_ou = sum_x2 - (sum_x ** 2) / n_points
+    cov_xy_ou = sum_xy - (sum_x * sum_y) / n_points
+
+    var_x_safe = np.where(var_x_ou < 1e-12, 1e-12, var_x_ou)
+    b_hat = cov_xy_ou / var_x_safe
+
+    # Kendall-Marriott-Pope first-order bias correction (vectorised)
+    b = b_hat + (1.0 + 3.0 * b_hat) / np.maximum(n_points, 1)
+    b = np.clip(b, 1e-6, 1.0 - 1e-6)
+
+    a_ou = mean_y_ou - b * mean_x_ou
+
+    theta_vals = np.clip(-np.log(b), 1e-4, 10.0)
+    mu_vals = a_ou / (1.0 - b)
+
+    # Per-observation residuals using the current expanding (a, b) at each step.
+    # e²_i = (y_i − a_i − b_i·x_i)² — each residual uses the correct parameters.
+    per_residual_sq = (y_ou - a_ou - b * x_ou) ** 2
+    # Expanding mean of squared residuals (correct RSS regardless of how a,b vary)
+    var_eps = np.maximum(np.cumsum(per_residual_sq) / n_points, 0)
+
+    denom_ou = np.maximum(1.0 - b ** 2, 1e-12)
+    sigma_sq = np.where((1.0 - b ** 2) > 1e-12, 2.0 * theta_vals * var_eps / denom_ou, var_eps)
+    sigma_vals = np.sqrt(np.maximum(sigma_sq, 1e-12))
+
+    valid_idx = n_points >= 50
+    ou_thetas[1:][valid_idx] = theta_vals[valid_idx]
+    ou_mus[1:][valid_idx] = mu_vals[valid_idx]
+    ou_sigmas[1:][valid_idx] = sigma_vals[valid_idx]
+
+    t_std = np.maximum(ou_sigmas / np.sqrt(2.0 * np.maximum(ou_thetas, 1e-4)), 1e-6)
+    mood_scores = np.clip((rough_scaled - ou_mus) / t_std * MOOD_SCALE, -100, 100)
+
+    theta, mu, sigma_ou = ou_thetas[-1], ou_mus[-1], ou_sigmas[-1]
     ou_half_life = np.log(2) / max(theta, 1e-4)
 
     # ── Layer 5: Kalman Smoothing ───────────────────────────────────────
@@ -1337,10 +1320,20 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     mood_volatility = pd.Series(mood_scores).rolling(window=30, min_periods=1).std().fillna(0)
 
     # ── Classification (fixed thresholds — see VISION.md §6 for why) ───
-    # Classification bands: fixed, not adaptive — per VISION.md §6, "Bullish"
-    # must mean the same thing today as it did last year. Since v2.14.0 they
-    # sit at one and two standard deviations of the probit scale (see
-    # MOOD_BAND_INNER / MOOD_BAND_OUTER in config.py for how often each fires).
+    # Classification bands.
+    #
+    # Fixed, not adaptive — per VISION.md §6, "Bullish" must mean the same
+    # thing today as it did last year. But a fixed band still has to be
+    # reachable: at the previous +/-60 outer threshold, twenty years of real
+    # NIFTY data (2006-2026, spanning the GFC and the COVID crash) produced
+    # ZERO "Very Bearish" readings and only 29 "Very Bullish" days, because
+    # the score's actual 1st-99th percentile range is about -49 to +56, not
+    # -100 to +100. An extreme label that never fires is not a stable
+    # classification, it is a dead one.
+    #
+    # MOOD_BAND_OUTER sits near the 2nd/98th percentile of the long-run
+    # distribution, so all five classes are attainable while the extremes
+    # stay genuinely rare.
     moods = np.where(mood_scores > MOOD_BAND_OUTER, 'Very Bullish',
             np.where(mood_scores > MOOD_BAND_INNER, 'Bullish',
             np.where(mood_scores > -MOOD_BAND_INNER, 'Neutral',
@@ -1351,7 +1344,7 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     # the same series (mood score) over a unified 90d window, so the three
     # readings stay internally consistent. Computing Hurst on price *levels*
     # produces H≈1.0 trivially (integrated random walk) — that's why this
-    # operates on mood_scores, which are bounded and mean-reverting.
+    # operates on mood_scores, which are OU-normalized and stationary.
     # Hurst is measured on mood INCREMENTS, not on the level.
     #
     # DFA applied to a strongly persistent series returns H > 1, which the
@@ -1435,8 +1428,8 @@ def calculate_historical_mood(df, dependent_vars=None):
 #   wt1 = tci
 #   wt2 = f_smooth(wt1, wt2_len, wt2_type)       ← default ALMA, len 20
 #
-# Arthagati adaptation: ``ap = Mood_Score`` — the probit-scaled sentiment
-# signal already lives in the same [-100, +100] range
+# Arthagati adaptation: ``ap = Mood_Score`` — the OU-normalized, Kalman-
+# smoothed sentiment signal already lives in the same [-100, +100] range
 # that WaveTrend expects, so the oscillator levels carry their original
 # interpretation. EMA is computed via pandas' ewm(span=N) which matches
 # TradingView's ema() exactly, and ALMA via the ``alma()`` helper which
@@ -1794,12 +1787,12 @@ def _compute_engine_output(
     # ── Compute mood ────────────────────────────────────────────────────
     console.release()          # real work: print the held header and phases, then go live
     console.start_phase("Sentiment Engine", num=3, total=total_phases)
-    console.step(3, "PE percentile · probit scale · Kalman smoothing · 5-layer pipeline")
+    console.step(3, "OU normalisation · Kalman smoothing · 5-layer pipeline")
     console.item("Mode", "Factory defaults (post-engine ensemble tunes the output layer)")
     _progress_bar(
         prog_slot, 50,
         "Running Sentiment Engine",
-        "PE Percentile · Probit Scale · Kalman Smoothing · 5-Layer Pipeline",
+        "OU Normalisation · Kalman Smoothing · 5-Layer Pipeline",
     )
     mood_df = calculate_historical_mood(raw_df, dependent_vars=selected_preds)
     if mood_df.empty:
@@ -2252,7 +2245,7 @@ def main():
     def _page_mood() -> None:
         _shell()
         _safe("Mood Engine", lambda: render_mood(
-            mood_df, timeframes=TIMEFRAMES,
+            mood_df, timeframes=TIMEFRAMES, mood_scale=MOOD_SCALE,
             ou_proj_days=OU_PROJ_DAYS))
         _render_footer()
 

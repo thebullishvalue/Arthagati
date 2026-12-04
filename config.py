@@ -23,7 +23,7 @@ from __future__ import annotations
 # IDENTITY — single source of truth for every version string in the repo
 # ══════════════════════════════════════════════════════════════════════════════
 
-VERSION      = "v2.14.0"
+VERSION      = "v2.13.4"
 PRODUCT_NAME = "Arthagati"
 COMPANY      = "@thebullishvalue"
 
@@ -64,12 +64,6 @@ EXPECTED_COLUMNS: list[str] = [
 # +0.55 across every set tested, breadth-only excepted). Most of the dev-set
 # improvement did not transfer. See the ablation note in README — the edge
 # belongs mainly to the PE anchor, not to the predictor mix.
-#
-# Audit, 2026-12-03 (the figures above are from 2026-08-18 and the v2.13
-# engine): re-run walk-forward, the same greedy selection lost to the PE
-# anchor alone on the next two unseen years at 5 of 7 origins, and this set
-# beats the anchor in 32/32 re-cuts of the selection years but 4/21 of the
-# holdout. Kept as the default pending that decision.
 DEPENDENT_VARS: list[str] = [
     'SPREAD_02Y',        # India 2Y minus US 2Y — cross-market policy spread
     'US_TERM_SPREAD',    # US 10Y - 2Y, derived in load_data()
@@ -132,46 +126,18 @@ TIMEFRAMES: dict[str, int | None] = {
 # ══════════════════════════════════════════════════════════════════════════════
 
 CORR_HALF_LIFE   = 504    # ~2 trading years; exponential recency weight for Spearman
-PCT_HALF_LIFE    = 1260   # ~5 trading years; recency weight for adaptive ECDF (see below)
-MOOD_SCALE       = 30.0   # points per standard deviation: score = −MOOD_SCALE · probit(percentile)
-MOOD_P_CLIP      = 0.001  # percentile clipped to [p, 1−p] before the probit, so |score| ≤ ~93
-
-# Valuation memory. The anchor is PE's decay-weighted percentile in its own
-# history. Measured on the reference sheet (2006-2026, v2.14.0 study): a
-# 1-year half-life turns the score into "PE against the past year", an
-# oscillator; the edge against forward NIFTY returns rises to a 4-5 year
-# half-life and is flat beyond it (holdout rho 0.549 at 1y, 0.596 at 5y,
-# 0.601 never forgetting). Chosen walk-forward on past data only, long memory
-# won at every origin from 2010 to 2024 and beat 1y on the next two unseen
-# years at 8 of 8. Five years rather than "never" so the anchor can still
-# adapt if Indian valuations re-rate for good.
-
-# PE methodology breaks: dates on which the sheet's PE changed basis rather
-# than value. On 2021-03-31 NSE moved NIFTY's PE to consolidated earnings:
-# implied earnings (NIFTY / PE) jump 20.5% in a day, against a largest other
-# daily move of 8.5% in twenty years. The engine scales the anchor's history
-# before each break by the jump the sheet itself shows that day, so the
-# percentile compares like with like. Rows before a break score exactly as
-# before (one constant scales their whole history); without it the post-2021
-# score carried a bullish bias of about 17 points. PE shown elsewhere in the
-# app stays as the sheet has it.
-PE_METHOD_BREAKS: tuple[str, ...] = ("2021-03-31",)
-PE_BREAK_MIN_JUMP = 0.10  # splice only if implied earnings moved > 10% that day
+PCT_HALF_LIFE    = 252    # ~1 trading year;  recency weight for adaptive ECDF
+MOOD_SCALE       = 30.0   # maps the normalised signal → mood score
 KALMAN_CI_Z      = 1.96   # Kalman confidence band (≈95%)
 KALMAN_HALF_LIFE = 126    # Kalman fading memory half-life (trading days)
 
 # Mood classification bands — fixed, so "Bullish" means the same thing every
-# day (VISION.md §6). Since v2.14.0 the score is −30 · probit(PE percentile),
-# so the bands are one and two standard deviations of PE's position in its
-# own history. The distribution is lopsided because NIFTY spent long
-# stretches expensive against its history: over 2006-2026, 10% Very Bearish,
-# 23% Bearish, 60% Neutral, 6% Bullish, 1% Very Bullish (Measured profile
-# shares differ: predictors average toward the middle). Mean forward 250-day
-# NIFTY return by band on the anchor: +6 / +4 / +11 / +38 / +64%. The cheap
-# side grades; the expensive side says "below average" without grading
-# further, because expensive markets can stay expensive.
-MOOD_BAND_INNER = 30      # Neutral <-> Bullish / Bearish        (1 σ)
-MOOD_BAND_OUTER = 60      # Bullish / Bearish <-> Very Bullish / Very Bearish   (2 σ)
+# day (VISION.md §6). Sized from the score's realised distribution: over
+# 2006-2026 the 1st-99th percentile range is about -49 to +56, so the former
+# +/-60 outer band produced zero "Very Bearish" readings in twenty years,
+# through both the GFC and the COVID crash.
+MOOD_BAND_INNER = 20      # Neutral <-> Bullish / Bearish
+MOOD_BAND_OUTER = 45      # Bullish / Bearish <-> Very Bullish / Very Bearish
 DATA_TTL         = 3600   # Streamlit cache TTL for the Google Sheets fetch (seconds)
 
 # Walk-forward correlation rebalancing.
@@ -260,27 +226,19 @@ STALE_DATA_DAYS = 4      # calendar-day age before the staleness banner fires
 # (see PROFILE_MEASUREMENT_CONTEXT) — they are a RECORD, not a live claim.
 # The Signal Validation view re-measures whatever set is actually active.
 #
-# Re-measured under the v2.14.0 anchor (spliced PE, 5-year memory, probit
-# scale) with validation.py's own single cut of the holdout. Robustness
-# note: against the PE anchor ALONE (holdout 0.611 on that cut), averaged
-# over 21 re-cuts of the holdout blocks, every preset scores lower (Measured
-# -0.022, Rates -0.019, Broad -0.024, Breadth -0.205) and none is better in
-# most of the twenty calendar years. The single cut favours Measured and
-# Rates; the re-cuts do not.
-#
 # `predictors = None` means "every eligible column in the loaded sheet",
 # resolved at runtime. Names absent from a sheet are dropped with a note
 # rather than causing an error.
 
 PROFILE_MEASUREMENT_CONTEXT: dict = {
     "sheet":         "NIFTY · reference sheet",
-    "rows":          5058,
-    "span":          "2006-06-08 → 2026-12-03",
-    "holdout":       "2021-10-26 onward (1264 rows)",
-    "validated_on":  "+20D, +60D, +125D",
-    "descriptive":   "+250D — holdout too short to validate at that length",
-    "baseline_rho":  0.6238,   # -PE alone, no engine, same window
-    "measured_date": "2026-12-03",
+    "rows":          4985,
+    "span":          "2006-06-08 → 2026-08-18",
+    "holdout":       "2021-08-05 onward (1246 rows)",
+    "validated_on":  "+20D, +60D",
+    "descriptive":   "+125D, +250D — holdout too short to validate at that length",
+    "baseline_rho":  0.5319,   # -PE alone, no engine, same window
+    "measured_date": "2026-08-18",
     "permutations":  200,
 }
 
@@ -296,11 +254,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            4,
-            "dev_rho":      0.4736,
-            "holdout_rho":  0.6402,
+            "dev_rho":      0.3344,
+            "holdout_rho":  0.5382,
             "p_value":      0.005,
             "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.497, 60: 0.754, 125: 0.67, 250: 0.609},
+            "per_horizon":  {20: 0.419, 60: 0.657, 125: 0.474, 250: 0.64},
         },
     },
     "rates": {
@@ -318,11 +276,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            8,
-            "dev_rho":      0.389,
-            "holdout_rho":  0.6464,
+            "dev_rho":      0.2879,
+            "holdout_rho":  0.4915,
             "p_value":      0.005,
             "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.501, 60: 0.742, 125: 0.697, 250: 0.643},
+            "per_horizon":  {20: 0.384, 60: 0.599, 125: 0.482, 250: 0.676},
         },
     },
     "broad": {
@@ -331,11 +289,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "predictors":  None,  # resolved at runtime: all eligible columns
         "measured": {
             "n":            37,
-            "dev_rho":      0.4034,
-            "holdout_rho":  0.6099,
+            "dev_rho":      0.2383,
+            "holdout_rho":  0.4895,
             "p_value":      0.005,
             "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.462, 60: 0.719, 125: 0.649, 250: 0.652},
+            "per_horizon":  {20: 0.357, 60: 0.622, 125: 0.539, 250: 0.73},
         },
     },
     "valuation": {
@@ -350,11 +308,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            5,
-            "dev_rho":      0.4034,
-            "holdout_rho":  0.5931,
+            "dev_rho":      0.1823,
+            "holdout_rho":  0.4733,
             "p_value":      0.005,
             "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.461, 60: 0.693, 125: 0.625, 250: 0.616},
+            "per_horizon":  {20: 0.36, 60: 0.587, 125: 0.49, 250: 0.665},
         },
     },
     "legacy_29": {
@@ -376,11 +334,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            12,
-            "dev_rho":      0.3701,
-            "holdout_rho":  0.6022,
+            "dev_rho":      0.1886,
+            "holdout_rho":  0.444,
             "p_value":      0.005,
             "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.448, 60: 0.703, 125: 0.655, 250: 0.665},
+            "per_horizon":  {20: 0.31, 60: 0.578, 125: 0.536, 250: 0.71},
         },
     },
     "classic_28": {
@@ -404,11 +362,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            14,
-            "dev_rho":      0.3959,
-            "holdout_rho":  0.5688,
+            "dev_rho":      0.2131,
+            "holdout_rho":  0.4315,
             "p_value":      0.005,
             "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.425, 60: 0.679, 125: 0.603, 250: 0.632},
+            "per_horizon":  {20: 0.297, 60: 0.566, 125: 0.536, 250: 0.663},
         },
     },
     "minimal": {
@@ -419,11 +377,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            1,
-            "dev_rho":      0.3695,
-            "holdout_rho":  0.5216,
+            "dev_rho":      0.291,
+            "holdout_rho":  0.4177,
             "p_value":      0.005,
             "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.434, 60: 0.627, 125: 0.504, 250: 0.471},
+            "per_horizon":  {20: 0.359, 60: 0.477, 125: 0.324, 250: 0.312},
         },
     },
     "breadth": {
@@ -439,11 +397,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            6,
-            "dev_rho":      0.2643,
-            "holdout_rho":  0.3695,
+            "dev_rho":      0.1409,
+            "holdout_rho":  0.3239,
             "p_value":      0.005,
             "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.292, 60: 0.409, 125: 0.407, 250: 0.42},
+            "per_horizon":  {20: 0.218, 60: 0.43, 125: 0.457, 250: 0.672},
         },
     },
 }
