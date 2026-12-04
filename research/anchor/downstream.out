@@ -1,0 +1,17 @@
+mean forward return by score decile (1 = most bearish ... 10 = most bullish), full history
+  app today (Measured, OU)    60D:  -0.2  +0.5  +1.3  +4.7  +1.3  +0.4  +5.1  +5.3  +3.1  +6.2   steps up 6/9
+  app today (Measured, OU)   250D:  -4.1  +0.2  +4.6 +11.8 +11.3 +11.1 +18.8 +20.7 +20.2 +19.7   steps up 5/9
+  hl1260 probit×30 spliced    60D:  +3.0  -0.8  +1.7  +1.4  +1.5  +2.5  +3.9  +5.1  +2.5  +6.5   steps up 6/9
+  hl1260 probit×30 spliced   250D:  +6.0  +2.6  +4.7  +4.7  +5.7 +10.4 +10.5 +16.0 +17.7 +35.6   steps up 8/9
+  exp probit×30 spliced       60D:  +3.0  +0.6  +0.2  +0.8  +0.2  +2.7  +5.8  +5.2  +2.1  +6.8   steps up 4/9
+  exp probit×30 spliced      250D:  +6.2  +4.1  +4.6  +6.0  +6.0  +8.1 +12.3 +12.5 +15.8 +36.0   steps up 7/9
+
+character of the score
+  app today (Measured, OU)   daily |change| median 1.44 · p95 6.8 · band changes/yr 16.3 · 20D autocorr 0.864
+  hl1260 probit×30 spliced   daily |change| median 1.55 · p95 8.2 · band changes/yr 16.7 · 20D autocorr 0.861
+  exp probit×30 spliced      daily |change| median 1.32 · p95 7.2 · band changes/yr 16.3 · 20D autocorr 0.882
+
+downstream
+  app today (Measured, OU)   WaveTrend signals 156 bull / 166 bear; 60D after bull +2.7%, after bear +2.3% (all days +2.7%) · Anumaan cone held 80.1% (target 80%), touches 19.8%/19.7% (target 20%)
+  hl1260 probit×30 spliced   WaveTrend signals 149 bull / 166 bear; 60D after bull +3.2%, after bear +1.4% (all days +2.7%) · Anumaan cone held 80.0% (target 80%), touches 19.5%/19.8% (target 20%)
+  exp probit×30 spliced      WaveTrend signals 147 bull / 164 bear; 60D after bull +3.4%, after bear +1.4% (all days +2.7%) · Anumaan cone held 80.1% (target 80%), touches 19.4%/19.9% (target 20%)
