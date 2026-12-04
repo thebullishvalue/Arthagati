@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
+from streamlit.components.v1 import html as _components_html
 
 from config import PREDICTOR_PROFILES, PROFILE_MEASUREMENT_CONTEXT
 from ui import format as fmt
@@ -51,6 +52,17 @@ def _preset_frame(available: list[str], resolve, current: str) -> pd.DataFrame:
             "Selected": "Yes" if key == current else "",
         })
     return pd.DataFrame(rows)
+
+
+#: Scrolls the column picker into view, retrying for up to 4 s while
+#: Streamlit mounts it. Same parent-document reach as the rail's popover guard.
+_SCROLL_TO_PICKER_HTML = (
+    "<script>(function(){var n=0,t=setInterval(function(){n++;try{"
+    "var el=window.parent.document.querySelector("
+    "'[data-testid=\"stMain\"] [data-testid=\"stMultiSelect\"]');"
+    "if(el){clearInterval(t);el.scrollIntoView({behavior:'smooth',block:'center'});}"
+    "else if(n>40){clearInterval(t);}}catch(e){clearInterval(t);}},100);})();</script>"
+)
 
 
 def _custom_picker(available: list[str], on_change) -> None:
@@ -84,10 +96,12 @@ def _custom_picker(available: list[str], on_change) -> None:
         on_change(tuple(staged))
 
 
-def render(*, available_predictors, resolve_profile, detect_profile,
+def render(*, available_predictors, resolve_profile, detect_profile, shown_profile,
            on_profile_change, on_predictors_change) -> None:
     active = tuple(st.session_state.get("active_predictors", ()))
     detected = detect_profile(active, available_predictors)
+    # Set when Custom was picked in the rail; read once, on this render only.
+    scroll_to_picker = st.session_state.pop("_scroll_to_picker", False)
     ctx = PROFILE_MEASUREMENT_CONTEXT
 
     # ── 1 · SCAN ──────────────────────────────────────────────────────────
@@ -140,9 +154,12 @@ def render(*, available_predictors, resolve_profile, detect_profile,
         keys = list(PREDICTOR_PROFILES) + ["custom"]
         labels = {k: PREDICTOR_PROFILES[k]["label"] for k in PREDICTOR_PROFILES}
         labels["custom"] = "Custom"
+        # Opened at the same choice the rail shows, Custom included, so a
+        # Custom picked in the rail arrives here with its picker open.
+        shown = shown_profile(active, available_predictors)
         chosen = st.selectbox(
             "Predictor profile", options=keys,
-            index=keys.index(detected) if detected in keys else len(keys) - 1,
+            index=keys.index(shown) if shown in keys else len(keys) - 1,
             format_func=lambda k: (
                 labels[k] if k == "custom"
                 else f"{labels[k]} · {len(resolve_profile(k, available_predictors)[0])} cols"),
@@ -156,11 +173,17 @@ def render(*, available_predictors, resolve_profile, detect_profile,
                     f"{', '.join(missing[:6])}{'…' if len(missing) > 6 else ''}. The "
                     "preset applies without them, so its recorded measurement no "
                     "longer describes the set you would be running.")
-            if preds and set(preds) != set(active):
+            if preds and chosen != shown:
                 on_profile_change(chosen, tuple(preds))
         else:
-            st.session_state["predictor_profile"] = "custom"
+            if shown != "custom":
+                # Record the choice and rerun, so the rail says Custom too.
+                st.session_state["predictor_profile"] = "custom"
+                st.rerun()
             _custom_picker(available_predictors, on_predictors_change)
+            # Arrived from the rail: the picker sits below the fold.
+            if scroll_to_picker:
+                _components_html(_SCROLL_TO_PICKER_HTML, height=0)
 
     # ── 3 · STATE ─────────────────────────────────────────────────────────
     with right:

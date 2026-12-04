@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.13.5] — 2026-12-04
+### Fixed
+- **Custom opens the column picker.** Choosing Custom in the rail's Model selector did nothing: the
+  picker is on Configuration, and both selectors decided what to show from the active column set alone,
+  which a Custom choice does not change until columns are applied. The rail then read "Custom" while the
+  previous preset was still running, and Configuration still showed that preset with no picker. The
+  choice is now kept in `predictor_profile` and both selectors read it (`shown_profile`): Custom in the
+  rail opens Configuration with the picker scrolled into view and the running set preselected, Custom
+  stays selected across pages until a preset is chosen, and the rail and Configuration always agree.
+  Choosing a preset whose columns are already running records the choice without recomputing.
+
+---
+
 ## [v2.13.4] — 2026-12-03
 ### Removed
 - **Anumaan's marks on the mood chart.** The dotted landing band, the forward cone from the last row and

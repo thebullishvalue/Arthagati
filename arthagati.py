@@ -1742,6 +1742,26 @@ def detect_profile(active: tuple, available: list[str]) -> str:
     return "custom"
 
 
+def shown_profile(active: tuple, available: list[str]) -> str:
+    """The profile the two selectors (rail and Configuration) show.
+
+    Custom is a choice before it is a column set: picking it changes nothing
+    until a hand-picked set is applied, so the active set alone cannot say it
+    was picked, and a selector that read only the active set fell straight
+    back to the preset still running. The choice is kept in
+    ``predictor_profile``. A preset choice shows while its columns are the
+    active set; otherwise the set is matched as ``detect_profile`` does.
+    """
+    choice = st.session_state.get("predictor_profile")
+    if choice == "custom":
+        return "custom"
+    if choice in PREDICTOR_PROFILES:
+        present, _ = resolve_profile(choice, available)
+        if present and set(present) == set(active):
+            return choice
+    return detect_profile(active, available)
+
+
 def _dataset_fingerprint(raw_df: pd.DataFrame, predictors) -> tuple:
     """Hashable fingerprint for the session engine cache."""
     return (
@@ -1952,9 +1972,10 @@ def _render_footer() -> None:
 
 def _apply_profile(key: str, preds: tuple) -> None:
     """Commit a preset. Predictor set changed ⇒ engine output no longer applies."""
+    if set(preds) != set(st.session_state.get("active_predictors") or ()):
+        _clear_engine_caches()
     st.session_state["active_predictors"] = preds
     st.session_state["predictor_profile"] = key
-    _clear_engine_caches()
     st.rerun()
 
 
@@ -2142,25 +2163,37 @@ def main():
 
         st.markdown('<div class="sidebar-title">Model</div>', unsafe_allow_html=True)
         _active = tuple(st.session_state["active_predictors"])
-        _detected = detect_profile(_active, available_predictors)
+        _shown = shown_profile(_active, available_predictors)
         _keys = list(PREDICTOR_PROFILES) + ["custom"]
         _labels = {k: PREDICTOR_PROFILES[k]["label"] for k in PREDICTOR_PROFILES}
         _labels["custom"] = "Custom"
         _chosen = st.selectbox(
             "Predictor profile", options=_keys,
-            index=_keys.index(_detected) if _detected in _keys else len(_keys) - 1,
+            index=_keys.index(_shown) if _shown in _keys else len(_keys) - 1,
             format_func=lambda k: (
                 _labels[k] if k == "custom"
                 else f"{_labels[k]} · {len(resolve_profile(k, available_predictors)[0])}"
             ),
             label_visibility="collapsed",
-            help="Preset predictor mixes. Model Configuration carries each one's "
-                 "recorded measurement and the custom column picker.",
+            help="Preset predictor mixes. Custom opens the column picker on "
+                 "Configuration, which also carries each preset's recorded "
+                 "measurement.",
         )
-        if _chosen != "custom":
-            _preds, _ = resolve_profile(_chosen, available_predictors)
-            if _preds and set(_preds) != set(_active):
-                _apply_profile(_chosen, tuple(_preds))
+        # Act only on a change the user made, i.e. a value other than the one
+        # the selector was opened at.
+        if _chosen != _shown:
+            if _chosen == "custom":
+                # The picker needs more width than the rail has, so it lives
+                # on Configuration: open it there (see the navigation below).
+                # Rerun at once, even when already there: the rail must
+                # re-render opened at Custom, or its next pick is lost.
+                st.session_state["predictor_profile"] = "custom"
+                st.session_state["_open_custom_picker"] = True
+                st.rerun()
+            else:
+                _preds, _ = resolve_profile(_chosen, available_predictors)
+                if _preds:
+                    _apply_profile(_chosen, tuple(_preds))
 
         st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
         if st.button("Refresh data", width="stretch"):
@@ -2273,7 +2306,7 @@ def main():
         _safe("Configuration", lambda: render_config(
             available_predictors=available_predictors,
             resolve_profile=resolve_profile, detect_profile=detect_profile,
-            on_profile_change=_apply_profile, on_predictors_change=_apply_predictors))
+            shown_profile=shown_profile, on_profile_change=_apply_profile, on_predictors_change=_apply_predictors))
         _render_footer()
 
     # Mood Engine leads: it is the instrument, and every reading in the app is
@@ -2284,10 +2317,19 @@ def main():
     render_page = {"Mood Engine": _page_mood, "Analogs": _page_analogs, "Drivers": _page_drivers,
                    "Validation": _page_validation, "Configuration": _page_config}
     pages: dict = {}
+    by_title: dict = {}
     for i, (group, title, icon, path) in enumerate(PAGES):
-        pages.setdefault(group, []).append(
-            st.Page(render_page[title], title=title, icon=icon, url_path=path, default=(i == 0)))
-    st.navigation(pages, position="sidebar").run()
+        page = st.Page(render_page[title], title=title, icon=icon, url_path=path, default=(i == 0))
+        pages.setdefault(group, []).append(page)
+        by_title[title] = page
+    current = st.navigation(pages, position="sidebar")
+    # Custom picked in the rail: its column picker is on Configuration, which
+    # opens with the picker scrolled into view.
+    if st.session_state.pop("_open_custom_picker", False):
+        st.session_state["_scroll_to_picker"] = True
+        if current.title != "Configuration":
+            st.switch_page(by_title["Configuration"])
+    current.run()
 
 
 def _nifty_change(mood_df) -> float | None:
