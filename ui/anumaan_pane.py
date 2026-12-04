@@ -164,7 +164,7 @@ def add_pane(fig: go.Figure, df: pd.DataFrame, row: int, *, span_ms: float) -> N
         marker=dict(color=col_colors, line=dict(width=0)),
         name="Surprise", showlegend=False,
         # Signed by the screen: a column above zero (the score fell) reads +.
-        customdata=[[("—" if np.isnan(v) else f"{0.0 - v:+.2f}σ")] for v in u],
+        customdata=[[("—" if np.isnan(v) else f"{fmt.num(0.0 - v, 2, signed=True)}σ")] for v in u],
         hovertemplate="%{fullData.name}: %{customdata[0]}<extra></extra>",
     ), row=row, col=1)
 
@@ -238,10 +238,13 @@ def add_pane(fig: go.Figure, df: pd.DataFrame, row: int, *, span_ms: float) -> N
             name=name, hoverinfo="skip", showlegend=False,
         ), row=row, col=1)
 
-    # The tapes' names, right of the last row: what each says now.
+    # The tapes' names, at the pane's right edge: what each says now. Placed on the axis
+    # DOMAIN, not at the last row's date: a label in data coordinates makes Plotly widen
+    # the shared x-axis to fit it, which on a phone squeezed every row into half the plot.
+    # On a desktop they sit in the OU projection's empty stretch; on a narrow screen they
+    # may cover the newest rows, so they carry the panel's ground behind them.
     last = an.iloc[-1]
     words = reading_words(last)
-    x_last = x.iloc[-1]
     xref, yref = _refs(fig, row)
     for y, text, colour in (
         (-(TAPE_Y + OUT_Y) / 2.0, f"LADDER {words['ladder']}<br>TREND {words['trend']}", words["trend_ink"]),
@@ -249,8 +252,9 @@ def add_pane(fig: go.Figure, df: pd.DataFrame, row: int, *, span_ms: float) -> N
          P["gold"] if words["risk_hot"] else P["neut"]),
     ):
         fig.add_annotation(
-            x=x_last, y=y, xref=xref, yref=yref,
-            text=text, showarrow=False, xanchor="left", xshift=8, align="left",
+            x=1.0, y=y, xref=f"{xref} domain", yref=yref,
+            text=text, showarrow=False, xanchor="right", xshift=-4, align="left",
+            bgcolor=_rgba(panel_bg(), 0.85),
             font=dict(size=9, color=colour, family="JetBrains Mono, monospace"),
         )
 
@@ -327,7 +331,7 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
     tr = int(last["trRaw"])
     return [
         {"label": f"Cone · {cover:.0f}%", "value": f"{fmt.num(lo, 1, signed=True)} to {fmt.num(hi, 1, signed=True)}",
-         "subtext": f"Where the score should be {H} sessions on, from {m0:+.1f}",
+         "subtext": f"Where the score should be {H} sessions on, from {fmt.num(m0, 1, signed=True)}",
          "color_class": "neutral", "icon": "target",
          "tooltip": f"The cone is m ± q · σ · √{H}. q is learned: every forecast made "
                     f"{H} sessions ago is settled, a miss widens it and a hit narrows it until the score "

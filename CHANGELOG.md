@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.13.6] — 2026-12-04
+### Fixed
+- **Every signed number carries the typographic minus**, as the family writes them: −11.0, not -11.0. The
+  formatter (`ui.format`: num, pct, ratio_pct, price, compact, days), the shared table's cell formatter
+  (raw numbers, and signed figures inside text; dates and tickers keep their hyphens), the command bar,
+  the ticker tape, the analog cards and tiles, the Validation copy and bar labels, and the Anumaan pane's surprise
+  hover and cone card. Hovers: the default hover writes it, and a template field Plotly would format with
+  a hyphen (`%{x:.1f}` on a value that can be negative) is formatted here instead, as signed fields were.
+- **The mood stack uses its full width on a phone.** The Anumaan pane's tape names were placed right of the
+  last row in data coordinates, and Plotly widens an autoranged axis to fit such a label: on a 390px
+  screen the shared x-axis ran to September 2027 and every row (Mood, Anumaan, WaveTrend) drew its data in
+  about half the plot. The x range is now the window and its OU projection at every width, and the names
+  sit at the pane's right edge on a faint panel ground (in the projection's empty stretch on a desktop,
+  over the newest rows on a narrow screen).
+- **The Analogs scatter names its set inside the hover.** "Train" and "Test" sat outside the box in the
+  points' own colour, and the pale Train label all but vanished on Paper.
+- **The landing's claim is on the type scale on a phone:** 19px (`--fs-xl`), not 1.25rem (20px).
+- **Streamlit's Deploy button and ⋮ menu are gone** (`toolbarMode = "minimal"`), as in Nishkarsh, Sanket
+  and Nivesa.
+
+---
+
 ## [v2.13.5] — 2026-12-04
 ### Fixed
 - **Custom opens the column picker.** Choosing Custom in the rail's Model selector did nothing: the

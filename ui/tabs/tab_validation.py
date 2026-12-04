@@ -102,14 +102,14 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame) -> None:
     if r["verdict"] == val.VERDICT_EDGE:
         body = (
             f"Mood Score ranks forward NIFTY returns on held-out data with mean "
-            f"Spearman <strong>rho {r['holdout_rho']:+.3f}</strong> across "
+            f"Spearman <strong>rho {fmt.rho(r['holdout_rho'])}</strong> across "
             f"{len(r['per_horizon'])} horizons, at <strong>p "
             f"{fmt.pvalue(r['p_value'])}</strong> against {r['n_permutations']} "
             "circularly shifted copies of itself. The relationship strengthens with "
             "horizon: this is a positioning signal measured in months, not days."
             "<br><br><strong>What it is not.</strong> The negated PE ratio alone — no "
             "engine, no percentiles, no correlations — scores "
-            f"<strong>{r['baseline_rho']:+.3f}</strong> on the same window. Most of "
+            f"<strong>{fmt.rho(r['baseline_rho'])}</strong> on the same window. Most of "
             "the edge belongs to the valuation anchor, not to the five-layer "
             "pipeline. The engine's contribution is a bounded, comparable score and "
             "its diagnostics, not additional rank information — which is why the "
@@ -129,7 +129,7 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame) -> None:
         render_interpretation_card("Insufficient data to validate", body, color="warning")
     else:
         body = (
-            f"Holdout rho {r['holdout_rho']:+.3f} at p {fmt.pvalue(r['p_value'])} — not "
+            f"Holdout rho {fmt.rho(r['holdout_rho'])} at p {fmt.pvalue(r['p_value'])} — not "
             "distinguishable from a circularly shifted copy of the same signal. On "
             "this data and this predictor set the score carries no demonstrable "
             "forward information. Drivers ranks the universe by the same quality "
@@ -167,7 +167,7 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame) -> None:
     fig = go.Figure(go.Bar(
         x=[f"+{h}D{'' if h in validated_set else ' *'}" for h in hs],
         y=[per[h] for h in hs], marker_color=colours, width=0.55,
-        text=[f"{per[h]:+.3f}" for h in hs], textposition="outside",
+        text=[fmt.rho(per[h]) for h in hs], textposition="outside",
         # The value above the tallest bar was clipped at the plot's top edge
         # ("+0.618" lost its top half): the label may draw past the plot, and
         # the axis keeps headroom for it so it never has to.

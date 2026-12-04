@@ -375,6 +375,12 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_days) -> None:
         fig.update_yaxes(tickvals=anp.TICKS, ticktext=anp.TICK_TEXT, zeroline=True, row=r_an, col=1)
     if show_wt:
         style_axes(fig, y_title="WaveTrend", y_range=[wt_hi, wt_lo], row=r_wt, col=1)
+    # The x range is the window and its OU projection, set rather than autoranged: Plotly
+    # widens an autoranged axis to fit every annotation placed in data coordinates, and on
+    # a phone the Anumaan pane's tape names (~90px) pushed every row's data into half the
+    # plot. The names now sit at the pane's right edge, where they cannot move the range.
+    fig.update_xaxes(range=[pd.Timestamp(df["DATE"].iloc[0]) - pd.Timedelta(hours=12),
+                            pd.Timestamp(proj_dates[-1])])
 
     # Hairlines on the row boundaries, computed from row_heights so they sit
     # exactly on them.

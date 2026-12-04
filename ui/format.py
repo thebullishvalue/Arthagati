@@ -8,7 +8,8 @@ empty cell depending on which f-string it passed through.
 
 Rules encoded here:
 
-* signed quantities always carry their sign — ``+1.24``, ``-0.86``
+* signed quantities always carry their sign — ``+1.24``, ``−0.86``, with the
+  typographic minus (U+2212) the whole family writes, never the hyphen
 * precision follows the quantity, not the caller
 * missing is an em dash, never a blank and never a zero
 * large counts abbreviate only above a threshold where the digits stop
@@ -24,6 +25,12 @@ from datetime import date, datetime
 import pandas as pd
 
 DASH = "—"
+MINUS = "\u2212"     # the typographic minus: a hyphen is a word joiner, not a sign
+
+
+def _m(s: str) -> str:
+    """A formatted number with its hyphen-minus made a minus."""
+    return s.replace("-", MINUS)
 
 
 def _isnull(v) -> bool:
@@ -41,21 +48,21 @@ def num(v, dp: int = 2, signed: bool = False) -> str:
     """A plain decimal. ``signed`` forces an explicit + on positives."""
     if _isnull(v):
         return DASH
-    return f"{float(v):{'+' if signed else ''}.{dp}f}"
+    return _m(f"{float(v):{'+' if signed else ''}.{dp}f}")
 
 
 def pct(v, dp: int = 1, signed: bool = True) -> str:
     """A percentage that already arrives in percent units (12.4 → +12.4%)."""
     if _isnull(v):
         return DASH
-    return f"{float(v):{'+' if signed else ''}.{dp}f}%"
+    return _m(f"{float(v):{'+' if signed else ''}.{dp}f}%")
 
 
 def ratio_pct(v, dp: int = 1) -> str:
     """A 0–1 fraction rendered as a percentage (0.834 → 83.4%)."""
     if _isnull(v):
         return DASH
-    return f"{float(v) * 100:.{dp}f}%"
+    return _m(f"{float(v) * 100:.{dp}f}%")
 
 
 def price(v, dp: int = 0) -> str:
@@ -66,7 +73,7 @@ def price(v, dp: int = 0) -> str:
     """
     if _isnull(v):
         return DASH
-    return f"{float(v):,.{dp}f}"
+    return _m(f"{float(v):,.{dp}f}")
 
 
 def compact(v, dp: int = 1) -> str:
@@ -74,7 +81,7 @@ def compact(v, dp: int = 1) -> str:
     if _isnull(v):
         return DASH
     n = float(v)
-    sign = "-" if n < 0 else ""
+    sign = MINUS if n < 0 else ""
     n = abs(n)
     for cutoff, suffix in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
         if n >= cutoff:
@@ -98,7 +105,7 @@ def pvalue(v) -> str:
 def days(v) -> str:
     if _isnull(v):
         return DASH
-    return f"{float(v):.0f}d"
+    return _m(f"{float(v):.0f}d")
 
 
 def when(v, fmt: str = "%d %b %Y") -> str:

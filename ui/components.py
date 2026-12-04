@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import html as html_mod
+import re as _re
 from contextlib import contextmanager as _contextmanager
 
 import pandas as pd
@@ -657,7 +658,7 @@ def render_top_bar(
         items.append(("As of", meta.replace("As of ", "")))
     meta_html = "".join(
         f'<div class="cb-meta"><span class="k">{html_mod.escape(str(k))}</span>'
-        f'<span class="v">{html_mod.escape(str(v))}</span></div>'
+        f'<span class="v">{_SIGNED.sub(chr(0x2212), html_mod.escape(str(v)))}</span></div>'
         for k, v in items if v
     )
     chip_html = render_chip(status_label, status_tone, as_html=True) if status_label else ""
@@ -806,7 +807,7 @@ def render_ticker(frame, instruments: tuple[str, ...] = TICKER_INSTRUMENTS,
         cls, arrow = (("up", "\u25b2") if chg > 0.005 else
                       ("down", "\u25bc") if chg < -0.005 else ("flat", "\u2022"))
         dp = _TAPE_DP.get(c, 2)
-        px = f"{p1:,.{dp}f}"
+        px = f"{p1:,.{dp}f}".replace("-", "\u2212")   # a spread can be negative
         items.append(
             f'<span class="tt-item">'
             f'<span class="tt-sym">{html_mod.escape(_tape_symbol(c))}</span>'
@@ -977,18 +978,23 @@ def _fmt_cell(value, precision: int) -> str:
         except (TypeError, ValueError):
             pass
         return value.strftime("%Y-%m-%d")
+    # Signed figures carry the typographic minus (U+2212), as every family table writes them;
+    # a hyphen between digits (a date, a range) is not a sign and stays.
     if isinstance(value, float):
         if value != value:            # NaN
             return "—"
-        return f"{value:,.{precision}f}"
+        return f"{value:,.{precision}f}".replace("-", "\u2212")
     if isinstance(value, (int,)) and not isinstance(value, bool):
-        return f"{value:,}"
+        return f"{value:,}".replace("-", "\u2212")
     try:
         if pd.isna(value):
             return "—"
     except (TypeError, ValueError):
         pass
-    return html_mod.escape(str(value))
+    return _SIGNED.sub("\u2212", html_mod.escape(str(value)))
+
+
+_SIGNED = _re.compile(r"(?<![\w.])-(?=\d)")     # a hyphen-minus that signs a number
 
 
 # A number written as text: optional sign or ≈/±, optional currency, digits with

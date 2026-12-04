@@ -68,7 +68,7 @@ def _fwd_tile(horizon: int, val: float | None) -> str:
     cls = "pos" if val > 0 else "neg" if val < 0 else "flat"
     return (f'<div class="analog-fwd-tile {cls}">'
             f'<span class="analog-fwd-label">+{horizon}D</span>'
-            f'<span class="analog-fwd-value">{val:+.1f}%</span></div>')
+            f'<span class="analog-fwd-value">{fmt.pct(val, 1)}</span></div>')
 
 
 def _analog_card_html(period: dict) -> str:
@@ -113,7 +113,7 @@ def _analog_card_html(period: dict) -> str:
     </div>
     <div class="analog-stat">
       <span class="analog-stat-label">Mood at T</span>
-      <span class="analog-stat-value {mood_cls}">{mood:+.1f}</span>
+      <span class="analog-stat-value {mood_cls}">{fmt.num(mood, 1, signed=True)}</span>
     </div>
     <div class="analog-stat">
       <span class="analog-stat-label">NIFTY at T</span>
@@ -211,12 +211,14 @@ def _backtest(mood_df, horizon: int):
     fig.add_trace(go.Scattergl(
         x=train_m, y=train_r, mode="markers", name="Train",
         marker=dict(size=3.5, color=chart_rgba("slate", 0.35), line=dict(width=0)),
-        hovertemplate="Mood %{x:.1f} → %{y:+.1f}%<extra>Train</extra>"))
+        # The set is named inside the box: Plotly draws <extra> outside it in the trace's own
+        # colour, which for the pale Train points all but vanished on Paper.
+        hovertemplate="Train · Mood %{x:.1f} → %{y:+.1f}%<extra></extra>"))
     fig.add_trace(go.Scattergl(
         x=test_m, y=test_r, mode="markers", name="Test (post-embargo)",
         marker=dict(size=5, color=chart_rgba("accent", 0.80), symbol="diamond",
                     line=dict(width=0)),
-        hovertemplate="Mood %{x:.1f} → %{y:+.1f}%<extra>Test</extra>"))
+        hovertemplate="Test · Mood %{x:.1f} → %{y:+.1f}%<extra></extra>"))
     if len(train_m) > 10:
         xs = np.linspace(m.min(), m.max(), 60)
         z1 = np.polyfit(train_m, train_r, 1)

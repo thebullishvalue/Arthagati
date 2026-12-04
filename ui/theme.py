@@ -673,7 +673,7 @@ def apply_default_hover(fig, precision: int = 2) -> None:
                 if v is None or (isinstance(v, float) and v != v):
                     cd.append("—")
                 else:
-                    cd.append(f"{float(v):.{precision}f}")
+                    cd.append(f"{float(v):.{precision}f}".replace("-", "\u2212"))   # the typographic minus
             except (TypeError, ValueError):
                 cd.append("—")           # non-numeric (category/text) → dash
         try:
@@ -865,7 +865,7 @@ def _fmt_d3(v, spec: str):
         s += tail
     if sym == "$":
         s = s[0] + "$" + s[1:] if s[:1] in "+- " else "$" + s
-    return s
+    return s.replace("-", "\u2212")       # the typographic minus, as every family number
 
 
 def _is_2d(vals) -> bool:
@@ -909,15 +909,30 @@ def _numeric_floats(vals) -> bool:
     return seen
 
 
+def _has_negative(vals) -> bool:
+    """Does a field's per-point data hold a negative number (flat or one level deep)?"""
+    import numbers
+    for v in (vals or [])[:5000]:
+        for x in (v if _is_2d([v]) else [v]):
+            if isinstance(x, numbers.Real) and not isinstance(x, bool) and x < 0:
+                return True
+    return False
+
+
 def fix_hover_formats(fig) -> None:
-    """Pre-format every signed number a hover or text template would print raw."""
+    """Pre-format every number a hover or text template would print raw or with a hyphen.
+
+    A signed spec (``+.2f``) Plotly rejects outright. A plain one (``.1f``) it applies, but
+    with the ASCII hyphen-minus; where the field can be negative it is formatted here too,
+    so the hover carries the typographic minus every family number does."""
     for tr in fig.data:
         tpls = {a: getattr(tr, a, None) for a in ("hovertemplate", "texttemplate")}
         tpls = {a: t for a, t in tpls.items() if isinstance(t, str)}
         fields = []
         for a, t in tpls.items():
             for m in _TPL_FIELD.finditer(t):
-                if m.group(2) and "+" in m.group(2) and m.group(0) not in [f[0] for f in fields]:
+                if (m.group(2) and m.group(0) not in [f[0] for f in fields]
+                        and ("+" in m.group(2) or _has_negative(_field_values(tr, m.group(1))))):
                     fields.append((m.group(0), m.group(1), m.group(2)))
         if not fields:
             continue
