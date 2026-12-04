@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.13.7] — 2026-12-04 — *Every number signed with a minus*
+### Fixed
+- **The typographic minus holds on real data too.** v2.13.6 fixed it at each source the synthetic audit
+  reached, but a sentence whose number is only sometimes negative could still slip through. It is now
+  also applied where numbers reach the screen: Streamlit's markdown (`ui.theme.typographic_minus`,
+  installed once; HTML-aware: only text and title tooltips change, never a style or script, never a
+  hyphen after a digit or letter, so dates and tickers keep theirs) and the chart panel's trace text,
+  legend names and annotations. The same layer now runs in every member of the family.
+
+---
+
 ## [v2.13.6] — 2026-12-04
 ### Fixed
 - **Every signed number carries the typographic minus**, as the family writes them: −11.0, not -11.0. The
