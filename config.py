@@ -23,7 +23,7 @@ from __future__ import annotations
 # IDENTITY — single source of truth for every version string in the repo
 # ══════════════════════════════════════════════════════════════════════════════
 
-VERSION      = "v2.13.10"
+VERSION      = "v2.13.11"
 PRODUCT_NAME = "Arthagati"
 COMPANY      = "@thebullishvalue"
 
