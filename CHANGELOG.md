@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.13.12] — 2026-12-15 — *Legends under the chart*
+### Fixed
+- **Legends stay under the chart on a phone.** A legend was placed a fixed distance under the axis, in a 58px
+  strip that holds one row. When it wrapped to two or three rows (a phone, and above all a phone turned to
+  landscape) Plotly pulled it back inside the figure, over the lowest pane and its dates, and after a turn it
+  kept the room it had made at the old width. It now stands on the figure's bottom edge, and Plotly keeps room
+  for every row it is drawn with, at every width and after every turn: one row sits where it did, just under
+  the dates; more rows take their height from the plot. The Mood chart no longer reserves a second legend row
+  by hand; it is not needed.
+- **No room kept for an x title that is not there.** Every chart without an x title was given an empty one,
+  and Plotly keeps about 40px under the axis for any title but its own default, an empty one too. That room is
+  gone: a chart ends under its dates as its margin says, and a legend sits just under them. A chart that has
+  an x title keeps the title's room itself, so its legend sits under the title without the special case that
+  used to move it.
+
+---
+
 ## [v2.13.11] — 2026-12-15 — *One input set*
 ### Fixed
 - **One input set across the family.** Each app styled only the inputs it used, and any other input fell to
