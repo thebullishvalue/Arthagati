@@ -1,0 +1,64 @@
+
+══ +5D · 4207 days with a realised outcome ══
+App analogs (median)   IC -0.001 | dev -0.017 hold +0.043 | years + 10/17  t +1.26
+Mood-nearest analogs   IC +0.035 | dev +0.040 hold +0.022 | years + 10/17  t +2.26
+Mood Score itself      IC +0.057 | dev +0.065 hold +0.121 | years + 15/17  t +5.09
+Random analogs         IC over 20 draws: mean +0.001, range -0.023 … +0.031
+  stated '% positive'  →  realised share positive  (days)
+      0– 30%  stated mean  18.4%  →  realised  68.4%   (57)
+     30– 50%  stated mean  37.3%  →  realised  58.5%   (797)
+     50– 70%  stated mean  55.5%  →  realised  55.5%   (2045)
+     70– 90%  stated mean  73.5%  →  realised  55.6%   (1184)
+     90–100%  stated mean  91.0%  →  realised  53.2%   (124)
+    unconditional share positive on these days: 56.2%
+  realised inside the analogs' worst…best range: 88.0%  (10 exchangeable draws would give 81.8%)
+  median forecast > 0 on 70% of days: realised mean +0.19%, positive 56% | ≤ 0: realised mean +0.29%, positive 57%
+  mean abs error: analog mean 1.91 · analog median 1.90 · history's average 1.74 (pts)
+
+══ +20D · 4192 days with a realised outcome ══
+App analogs (median)   IC -0.047 | dev -0.045 hold -0.039 | years + 8/17  t -0.21
+Mood-nearest analogs   IC +0.026 | dev +0.039 hold -0.011 | years + 12/17  t +1.08
+Mood Score itself      IC +0.122 | dev +0.161 hold +0.179 | years + 16/17  t +6.07
+Random analogs         IC over 20 draws: mean -0.011, range -0.035 … +0.030
+  stated '% positive'  →  realised share positive  (days)
+      0– 30%  stated mean  19.2%  →  realised  77.3%   (75)
+     30– 50%  stated mean  37.3%  →  realised  61.9%   (721)
+     50– 70%  stated mean  55.2%  →  realised  61.4%   (2010)
+     70– 90%  stated mean  73.5%  →  realised  58.1%   (1232)
+     90–100%  stated mean  91.2%  →  realised  55.2%   (154)
+    unconditional share positive on these days: 60.6%
+  realised inside the analogs' worst…best range: 88.5%  (10 exchangeable draws would give 81.8%)
+  median forecast > 0 on 72% of days: realised mean +0.74%, positive 60% | ≤ 0: realised mean +1.26%, positive 63%
+  mean abs error: analog mean 3.83 · analog median 3.87 · history's average 3.49 (pts)
+
+══ +60D · 4152 days with a realised outcome ══
+App analogs (median)   IC -0.042 | dev -0.002 hold -0.106 | years + 11/17  t +1.92
+Mood-nearest analogs   IC -0.038 | dev -0.007 hold -0.090 | years + 11/17  t +1.22
+Mood Score itself      IC +0.177 | dev +0.206 hold +0.325 | years + 16/17  t +7.18
+Random analogs         IC over 20 draws: mean -0.028, range -0.056 … -0.002
+  stated '% positive'  →  realised share positive  (days)
+      0– 30%  stated mean  19.4%  →  realised  72.2%   (36)
+     30– 50%  stated mean  37.4%  →  realised  70.4%   (540)
+     50– 70%  stated mean  55.4%  →  realised  66.6%   (1786)
+     70– 90%  stated mean  73.9%  →  realised  60.8%   (1510)
+     90–100%  stated mean  91.5%  →  realised  61.1%   (280)
+    unconditional share positive on these days: 64.7%
+  realised inside the analogs' worst…best range: 88.9%  (10 exchangeable draws would give 81.8%)
+  median forecast > 0 on 78% of days: realised mean +2.42%, positive 63% | ≤ 0: realised mean +3.04%, positive 70%
+  mean abs error: analog mean 6.56 · analog median 6.66 · history's average 6.00 (pts)
+
+══ +90D · 4122 days with a realised outcome ══
+App analogs (median)   IC -0.056 | dev -0.018 hold -0.131 | years + 11/17  t +1.71
+Mood-nearest analogs   IC +0.008 | dev +0.021 hold -0.043 | years + 12/17  t +1.38
+Mood Score itself      IC +0.192 | dev +0.212 hold +0.358 | years + 15/17  t +5.39
+Random analogs         IC over 20 draws: mean -0.050, range -0.071 … -0.018
+  stated '% positive'  →  realised share positive  (days)
+      0– 30%  stated mean  17.8%  →  realised  57.5%   (40)
+     30– 50%  stated mean  37.2%  →  realised  76.6%   (453)
+     50– 70%  stated mean  56.1%  →  realised  67.1%   (1697)
+     70– 90%  stated mean  73.9%  →  realised  66.2%   (1621)
+     90–100%  stated mean  91.7%  →  realised  60.8%   (311)
+    unconditional share positive on these days: 67.2%
+  realised inside the analogs' worst…best range: 90.4%  (10 exchangeable draws would give 81.8%)
+  median forecast > 0 on 82% of days: realised mean +3.62%, positive 66% | ≤ 0: realised mean +5.07%, positive 74%
+  mean abs error: analog mean 8.27 · analog median 8.51 · history's average 7.52 (pts)

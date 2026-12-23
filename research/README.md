@@ -1,14 +1,16 @@
-# Research: predictor basket audit and anchor study (2026-12-03)
+# Research: basket audit, anchor study and analogs study
 
-Two studies of the Mood Score against forward NIFTY 50 returns, run on the
+Three studies of the Mood Score against forward NIFTY 50 returns, run on the
 reference sheet (5,058 rows, 2006-06-08 → 2026-12-03). This branch,
-`research/v2.14.0`, also holds the engine that the second study led to.
-`main` stays on v2.13.4.
+`research/v2.14.0`, also holds the engine that the second study led to; that
+engine is not on `main`. `main` is on v2.15.0, which rebuilt the Analogs page
+on the third study.
 
 | Report | Question | Answer, in one line |
 |---|---|---|
 | [BASKET_AUDIT.md](BASKET_AUDIT.md) | Which predictors, and which profiles, have a measured edge? | None beats the PE anchor alone. Measured wins 32/32 development re-cuts but 4/21 holdout re-cuts. |
 | [ANCHOR_STUDY.md](ANCHOR_STUDY.md) | Can the anchor itself be read better? ("Study B") | Yes: 5-year memory, a fixed probit scale instead of the OU rescale, and a splice across the 2021-03-31 PE break. |
+| [ANALOGS_STUDY.md](ANALOGS_STUDY.md) | Do the Analogs page's matches say what happens next, and what can a valuation regime claim instead? | No: the matches ranked what followed below the average of random past dates at every horizon, and below all 20 random draws at +20D. As a level no regime forecast beat the historical average robustly; the bands' order held out of sample (Bullish − Bearish +8.4 pts at +60D on the holdout, p 0.005). v2.15.0 is built on that. |
 
 v2.14.0 (commit `41d5a89`) is Study B implemented with the profiles kept. With
 B, every profile improves on the app's own single holdout cut (Measured
@@ -35,6 +37,8 @@ The scripts load the app's own functions, so the engine version matters.
 |---|---|
 | **v2.13.4** (`31edd6e`) | every script in `basket/`, and in `anchor/`: `grid`, `wf`, `display`, `bandret`, `bands2`, `downstream`, `preds_new` |
 | **v2.14.0** (this branch) | `anchor/verify_impl.py`, `anchor/measure_profiles.py`, `anchor/robust_B.py` |
+| **v2.13.14** (`a4858ba`) | every script in `analogs/` except `a15_verdicts.py` |
+| **v2.15.0** or later (`main`) | `analogs/a15_verdicts.py` |
 
 To get a v2.13.4 checkout next to this one:
 
@@ -45,7 +49,7 @@ export ARTHAGATI_REPO=$(cd ../arthagati-v2.13.4 && pwd)   # unset it for the v2.
 
 ## Run order
 
-Run each script from its own folder (`cd research/basket`, `cd research/anchor`):
+Run each script from its own folder (`cd research/basket`, `cd research/anchor`, `cd research/analogs`):
 they read their inputs with relative paths.
 
 **1. Caches, on v2.13.4**
@@ -91,6 +95,12 @@ they read their inputs with relative paths.
 | `measure_profiles.py` | Every profile under validation.py's own cut, before and after B. It writes `records.json`, the numbers recorded in `config.py`. Needs `pre.pkl` built on v2.13.4. |
 | `robust_B.py` | Every profile against the anchor alone over 21 holdout re-cuts and 20 calendar years. |
 
+**5. Analogs study (ANALOGS_STUDY.md), on v2.13.14**
+
+The order and each script's inputs are in the report's Scripts section. In short: `a01_engine.py`, `pe.py` and
+`a12_profiles.py` build the caches; `a02`–`a07` test the old matcher; `a08`–`a14` test regimes and the band order;
+`a15_verdicts.py` runs the app's own verdict per profile and needs a v2.15.0+ checkout.
+
 ## Method, in brief
 
 - **Scoring:** the same as `validation.py`. The holdout is the last 25%
@@ -102,3 +112,7 @@ they read their inputs with relative paths.
   This rule was fixed before the results were seen.
 - **Selection:** settings are chosen on past data only (walk-forward) and
   judged on data the choice never saw.
+- **Analogs study:** every forecast is rebuilt on each day from data known that
+  day and scored against the plain historical average known that day. The band
+  order is tested against 200 circular shifts of the band labels, which keep how
+  long bands last.

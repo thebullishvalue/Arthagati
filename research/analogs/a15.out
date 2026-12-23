@@ -1,0 +1,9 @@
+measured     Order Held        p 0.005 · tested [20, 60, 125] · Bullish−Bearish holdout/before +20D +2.4/+2.3 +60D +8.4/+7.0 +125D +13.9/+15.1 +250D +20.4/+28.3 · today Bullish
+rates        Order Held        p 0.025 · tested [20, 60, 125] · Bullish−Bearish holdout/before +20D +2.8/+0.6 +60D +7.7/+3.5 +125D +11.4/+8.1 +250D +19.3/+22.9 · today Neutral
+broad        Order Held        p 0.035 · tested [20, 60, 125] · Bullish−Bearish holdout/before +20D +3.6/+0.4 +60D +8.3/+1.5 +125D +11.6/+5.3 +250D +18.4/+19.2 · today Bullish
+valuation    No Order          p 0.194 · tested [20, 60, 125] · Bullish−Bearish holdout/before +20D +2.6/-0.4 +60D +4.8/-1.3 +125D +6.3/+1.4 +250D +9.7/+18.5 · today Bullish
+legacy_29    No Order          p 0.055 · tested [20, 60, 125] · Bullish−Bearish holdout/before +20D +2.4/+0.3 +60D +6.8/+0.9 +125D +9.9/+4.0 +250D +17.6/+18.8 · today Bullish
+classic_28   No Order          p 0.100 · tested [20, 60, 125] · Bullish−Bearish holdout/before +20D +2.1/+0.6 +60D +6.5/+1.5 +125D +10.8/+4.8 +250D +16.7/+19.7 · today Bullish
+minimal      Insufficient Data p nan · tested [20, 60, 125] · Bullish−Bearish holdout/before +20D — +60D — +125D — +250D — · today Bullish
+breadth      No Order          p 0.318 · tested [20, 60, 125] · Bullish−Bearish holdout/before +20D +0.8/+0.4 +60D +2.7/+1.1 +125D +4.3/+2.0 +250D +10.0/+13.9 · today Neutral
+anchor only  Insufficient Data p nan · tested [20, 60, 125] · Bullish−Bearish holdout/before +20D — +60D — +125D — +250D — · today Neutral

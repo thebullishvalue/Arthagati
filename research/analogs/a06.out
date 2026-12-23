@@ -1,0 +1,47 @@
+
+══ +20D · Brier skill vs climatology (positive = better than the plain historical share) ══
+  app analogs k=10       BSS all -0.124  dev -0.125  hold -0.123  · better than climatology in 3/17 years
+  Mood-nearest k=100     BSS all -0.008  dev +0.002  hold -0.032  · better than climatology in 8/17 years
+  Mood decile            BSS all -0.032  dev -0.023  hold -0.052  · better than climatology in 7/17 years
+  logistic on Mood pct   BSS all -0.005  dev -0.000  hold -0.015  · better than climatology in 10/17 years
+  calibration, Mood-nearest k=100:  stated → realised (days)
+        0– 50%  stated  46.0% → realised  55.0%  (833)
+       50– 60%  stated  54.8% → realised  60.4%  (1133)
+       60– 70%  stated  64.4% → realised  61.9%  (1404)
+       70– 80%  stated  71.4% → realised  64.4%  (822)
+  calibration, logistic on Mood pct:  stated → realised (days)
+        0– 50%  stated  46.8% → realised  53.8%  (498)
+       50– 60%  stated  55.5% → realised  62.6%  (1497)
+       60– 70%  stated  64.2% → realised  61.1%  (2131)
+       70– 80%  stated  71.2% → realised  51.5%  (66)
+
+══ +60D · Brier skill vs climatology (positive = better than the plain historical share) ══
+  app analogs k=10       BSS all -0.131  dev -0.123  hold -0.150  · better than climatology in 2/17 years
+  Mood-nearest k=100     BSS all +0.001  dev +0.010  hold -0.020  · better than climatology in 9/17 years
+  Mood decile            BSS all -0.090  dev -0.100  hold -0.068  · better than climatology in 7/17 years
+  logistic on Mood pct   BSS all -0.023  dev -0.033  hold +0.001  · better than climatology in 10/17 years
+  calibration, Mood-nearest k=100:  stated → realised (days)
+       50– 60%  stated  56.3% → realised  63.0%  (1097)
+       60– 70%  stated  64.7% → realised  66.6%  (1687)
+       70– 80%  stated  73.0% → realised  63.5%  (1365)
+  calibration, logistic on Mood pct:  stated → realised (days)
+        0– 50%  stated  45.5% → realised  71.8%  (400)
+       50– 60%  stated  55.8% → realised  58.8%  (1072)
+       60– 70%  stated  65.3% → realised  70.2%  (2110)
+       70– 80%  stated  71.6% → realised  50.4%  (570)
+
+══ +90D · Brier skill vs climatology (positive = better than the plain historical share) ══
+  app analogs k=10       BSS all -0.111  dev -0.113  hold -0.106  · better than climatology in 7/17 years
+  Mood-nearest k=100     BSS all +0.029  dev +0.032  hold +0.020  · better than climatology in 10/17 years
+  Mood decile            BSS all -0.084  dev -0.099  hold -0.047  · better than climatology in 7/17 years
+  logistic on Mood pct   BSS all -0.016  dev -0.032  hold +0.023  · better than climatology in 9/17 years
+  calibration, Mood-nearest k=100:  stated → realised (days)
+       50– 60%  stated  57.5% → realised  71.9%  (750)
+       60– 70%  stated  63.8% → realised  63.5%  (2089)
+       70– 80%  stated  72.4% → realised  70.4%  (1273)
+  calibration, logistic on Mood pct:  stated → realised (days)
+        0– 50%  stated  42.3% → realised  71.2%  (674)
+       50– 60%  stated  54.7% → realised  52.6%  (669)
+       60– 70%  stated  65.1% → realised  66.9%  (996)
+       70– 80%  stated  75.0% → realised  74.8%  (1652)
+       80–100%  stated  81.1% → realised  29.0%  (131)

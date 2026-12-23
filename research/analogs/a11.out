@@ -1,0 +1,79 @@
+Episodes per band (gap-merge 20 sessions), whole history after warm-up / before holdout / in holdout
+  V.Bearish  days    36 ( 0.7%) episodes   3  dev   3  hold   0  median length 16
+  Bearish    days  1020 (21.2%) episodes  16  dev  14  hold   2  median length 25
+  Neutral    days  2235 (46.5%) episodes  24  dev  17  hold   7  median length 76
+  Bullish    days  1172 (24.4%) episodes  21  dev  14  hold   7  median length 29
+  V.Bullish  days   343 ( 7.1%) episodes  10  dev   4  hold   6  median length 36
+  Bearish    days  1056 (22.0%) episodes  15  dev  13  hold   2  median length 22
+  Neutral    days  2235 (46.5%) episodes  24  dev  17  hold   7  median length 76
+  Bullish    days  1515 (31.5%) episodes  15  dev  11  hold   4  median length 45
+
+By band (3-way), every day after warm-up: mean forward return · share positive · mean worst fall inside the window · P(fall ≥10%)
+ +20D
+   dev  Bearish   +0.0%  55%+ dd   -3.2 P10   6% (n 999) | Neutral   +1.1%  61%+ dd   -3.3 P10   7% (n 1873) | Bullish   +2.3%  70%+ dd   -3.4 P10   7% (n 670) | all +1.0% dd -3.3 P10 7%
+   hold Bearish   -1.3%  42%+ dd   -2.5 P10   4% (n 57) | Neutral   -0.3%  56%+ dd   -2.5 P10   2% (n 362) | Bullish   +1.2%  59%+ dd   -2.2 P10   0% (n 825) | all +0.6% dd -2.3 P10 1%
+   all  Bearish   -0.1%  54%+ dd   -3.1 P10   6% (n 1056) | Neutral   +0.9%  60%+ dd   -3.2 P10   6% (n 2235) | Bullish   +1.7%  64%+ dd   -2.8 P10   3% (n 1495) | all +0.9% dd -3.0 P10 5%
+ +60D
+   dev  Bearish   +0.4%  57%+ dd   -6.1 P10  21% (n 999) | Neutral   +2.9%  65%+ dd   -6.4 P10  19% (n 1873) | Bullish   +7.4%  74%+ dd   -5.1 P10  12% (n 670) | all +3.1% dd -6.1 P10 18%
+   hold Bearish   -5.5%   7%+ dd   -7.5 P10  39% (n 57) | Neutral   +0.3%  55%+ dd   -4.3 P10  12% (n 362) | Bullish   +2.9%  66%+ dd   -3.9 P10   5% (n 785) | all +1.7% dd -4.2 P10 9%
+   all  Bearish   +0.1%  54%+ dd   -6.2 P10  22% (n 1056) | Neutral   +2.5%  64%+ dd   -6.1 P10  18% (n 2235) | Bullish   +5.0%  70%+ dd   -4.5 P10   9% (n 1455) | all +2.7% dd -5.6 P10 16%
+ +125D
+   dev  Bearish   +0.4%  56%+ dd   -8.9 P10  34% (n 999) | Neutral   +5.7%  67%+ dd   -9.2 P10  29% (n 1873) | Bullish  +15.5%  83%+ dd   -6.7 P10  19% (n 670) | all +6.1% dd -8.6 P10 29%
+   hold Bearish   -7.7%   0%+ dd  -13.9 P10 100% (n 57) | Neutral   +1.1%  57%+ dd   -6.1 P10  27% (n 362) | Bullish   +6.2%  80%+ dd   -4.7 P10  13% (n 720) | all +3.9% dd -5.6 P10 22%
+   all  Bearish   -0.0%  53%+ dd   -9.1 P10  37% (n 1056) | Neutral   +5.0%  66%+ dd   -8.7 P10  29% (n 2235) | Bullish  +10.7%  81%+ dd   -5.7 P10  16% (n 1390) | all +5.5% dd -7.9 P10 27%
+ +250D
+   dev  Bearish   -1.5%  58%+ dd  -14.0 P10  45% (n 999) | Neutral  +13.1%  79%+ dd  -12.3 P10  41% (n 1873) | Bullish  +26.8%  94%+ dd   -7.5 P10  23% (n 670) | all +11.6% dd -11.9 P10 39%
+   hold Bearish   -5.9%   4%+ dd  -14.0 P10 100% (n 26) | Neutral   +0.7%  49%+ dd   -8.5 P10  44% (n 320) | Bullish  +14.5%  96%+ dd   -4.9 P10  16% (n 668) | all +9.6% dd -6.3 P10 27%
+   all  Bearish   -1.6%  56%+ dd  -14.0 P10  46% (n 1025) | Neutral  +11.3%  75%+ dd  -11.7 P10  42% (n 2193) | Bullish  +20.7%  95%+ dd   -6.2 P10  20% (n 1338) | all +11.2% dd -10.6 P10 36%
+
+Per episode (3-way bands): first day → +60D and +250D, and mean +60D across its days
+  Bearish: 14 episodes of ≥5 days
+     2007-07-03 → 2007-07-26   18d   entry+60D  +13.4%  mean+60D  +17.8%  entry+250D   -6.1%
+     2007-09-19 → 2008-03-03  116d   entry+60D  +28.0%  mean+60D   -5.4%  entry+250D  -10.8%
+     2008-04-17 → 2008-05-16   20d   entry+60D  -22.1%  mean+60D  -15.2%  entry+250D  -26.9%
+     2009-09-16 → 2009-10-21   22d   entry+60D   +1.7%  mean+60D   +2.9%  entry+250D  +21.2%
+     2009-12-23 → 2010-01-07    9d   entry+60D   +2.3%  mean+60D   +1.7%  entry+250D  +16.2%
+     2010-04-05 → 2010-04-30   19d   entry+60D   -2.1%  mean+60D   +0.9%  entry+250D   +6.9%
+     2010-10-08 → 2011-01-13   68d   entry+60D   +0.7%  mean+60D   -7.0%  entry+250D  -18.4%
+     2013-12-09 → 2014-01-16   28d   entry+60D   -0.6%  mean+60D   +5.7%  entry+250D  +26.2%
+     2014-03-19 → 2015-11-04  401d   entry+60D  +17.0%  mean+60D   +1.7%  entry+250D  +27.9%
+     2016-04-13 → 2016-11-01  135d   entry+60D   +8.5%  mean+60D   +1.5%  entry+250D  +18.7%
+     2017-01-25 → 2018-02-01  250d   entry+60D   +8.2%  mean+60D   +3.6%  entry+250D  +25.1%
+     2018-07-24 → 2018-08-09   13d   entry+60D   -8.2%  mean+60D   -8.3%  entry+250D   -0.1%
+     2025-10-10 → 2026-01-08   62d   entry+60D   +3.4%  mean+60D   -4.5%  entry+250D   -9.0%
+     2026-02-09 → 2026-02-18    8d   entry+60D   -9.6%  mean+60D   -8.5%  entry+250D   +nan%
+  Neutral: 19 episodes of ≥5 days
+     2007-06-12 → 2007-09-18   70d   entry+60D   +7.7%  mean+60D  +23.6%  entry+250D   +8.9%
+     2007-11-22 → 2007-11-28    5d   entry+60D   -4.4%  mean+60D   -7.6%  entry+250D  -51.4%
+     2008-03-04 → 2008-10-10  147d   entry+60D   -3.9%  mean+60D  -18.1%  entry+250D  -42.3%
+     2008-12-23 → 2009-01-06   10d   entry+60D   +0.5%  mean+60D   +4.9%  entry+250D  +77.3%
+     2009-02-06 → 2010-10-07  410d   entry+60D  +26.4%  mean+60D  +11.4%  entry+250D  +70.4%
+     2011-01-14 → 2011-12-07  221d   entry+60D   +4.5%  mean+60D   -2.5%  entry+250D  -12.2%
+     2012-01-19 → 2012-02-21   22d   entry+60D   +6.3%  mean+60D   -3.7%  entry+250D  +20.5%
+     2012-09-12 → 2013-03-15  126d   entry+60D   +7.7%  mean+60D   +1.4%  entry+250D   +8.6%
+     2013-05-07 → 2013-07-25   58d   entry+60D   -4.8%  mean+60D   -2.6%  entry+250D  +13.5%
+     2013-09-10 → 2014-03-22  134d   entry+60D   +6.2%  mean+60D   +7.2%  entry+250D  +37.5%
+     2015-08-24 → 2016-05-13  176d   entry+60D   +0.5%  mean+60D   +1.6%  entry+250D  +12.0%
+     2016-10-14 → 2017-04-24  119d   entry+60D   -2.2%  mean+60D   +7.6%  entry+250D  +21.4%
+     2018-02-02 → 2020-02-20  506d   entry+60D   -1.3%  mean+60D   -0.7%  entry+250D   +2.9%
+     2020-06-26 → 2021-04-29  211d   entry+60D  +10.8%  mean+60D  +10.1%  entry+250D  +52.8%
+     2023-12-14 → 2024-04-12   81d   entry+60D   +5.4%  mean+60D   +4.0%  entry+250D  +13.1%
+     2024-06-27 → 2024-10-30   87d   entry+60D   +7.9%  mean+60D   -2.3%  entry+250D   +6.2%
+     2024-12-05 → 2025-02-07   47d   entry+60D  -10.5%  mean+60D   -1.3%  entry+250D   +5.1%
+     2025-03-20 → 2025-12-10  180d   entry+60D   +6.9%  mean+60D   +2.0%  entry+250D   -1.2%
+     2026-01-09 → 2026-03-10   41d   entry+60D   -6.4%  mean+60D   -6.0%  entry+250D   +nan%
+  Bullish: 14 episodes of ≥5 days
+     2007-08-01 → 2007-08-27   18d   entry+60D  +31.2%  mean+60D  +36.0%  entry+250D   -0.3%
+     2008-09-29 → 2009-03-13  108d   entry+60D  -23.1%  mean+60D  +14.4%  entry+250D  +33.6%
+     2011-08-16 → 2012-09-11  269d   entry+60D   -0.1%  mean+60D   +3.0%  entry+250D   +6.5%
+     2012-10-31 → 2012-12-05   23d   entry+60D   +7.7%  mean+60D   +3.7%  entry+250D  +11.3%
+     2013-02-11 → 2013-05-13   61d   entry+60D   +1.4%  mean+60D   +1.7%  entry+250D   +3.2%
+     2013-06-13 → 2013-06-26   10d   entry+60D   +3.5%  mean+60D   +3.6%  entry+250D  +33.9%
+     2013-07-26 → 2013-10-01   45d   entry+60D   +4.4%  mean+60D   +9.3%  entry+250D  +31.2%
+     2014-02-03 → 2014-02-14   10d   entry+60D  +11.9%  mean+60D  +15.5%  entry+250D  +45.1%
+     2019-09-03 → 2019-10-16   29d   entry+60D  +11.1%  mean+60D   +8.4%  entry+250D   +5.0%
+     2020-01-28 → 2020-06-25  101d   entry+60D  -22.2%  mean+60D   +7.1%  entry+250D  +15.9%
+     2021-04-12 → 2024-06-26  794d   entry+60D   +9.9%  mean+60D   +3.9%  entry+250D  +22.1%
+     2024-10-24 → 2024-12-04   27d   entry+60D   -5.1%  mean+60D   -4.0%  entry+250D   +6.8%
+     2025-01-13 → 2025-04-11   62d   entry+60D   -3.0%  mean+60D   +7.5%  entry+250D  +11.2%
+     2026-03-11 → 2026-12-03  181d   entry+60D   -3.0%  mean+60D   +0.4%  entry+250D   +nan%

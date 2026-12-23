@@ -1,0 +1,26 @@
+══ +20D ══  out-of-sample R² vs the historical average (positive = smaller squared error)
+  app analogs k=10 (mean)  R²os all  -17.8%  dev  -18.2%  hold  -16.2%  · better in 3/17 years
+  Mood-nearest k=100       R²os all   -5.4%  dev   -3.4%  hold  -13.2%  · better in 5/17 years
+  linear on Mood pct       R²os all   -1.8%  dev   -2.0%  hold   -1.4%  · better in 10/17 years
+  realised mean forward return by Mood tercile (set on the pool that day):
+     all      expensive +0.17% (1051) · middle +0.97% (1206) · cheap +1.22% (1935) · overall +0.88%
+     dev      expensive +0.30% (951) · middle +1.30% (961) · cheap +1.32% (1036) · overall +0.99%
+     holdout  expensive -1.12% (100) · middle -0.33% (245) · cheap +1.11% (899) · overall +0.64%
+══ +60D ══  out-of-sample R² vs the historical average (positive = smaller squared error)
+  app analogs k=10 (mean)  R²os all  -21.8%  dev  -18.4%  hold  -37.4%  · better in 3/17 years
+  Mood-nearest k=100       R²os all   -0.7%  dev   +0.8%  hold   -7.7%  · better in 8/17 years
+  linear on Mood pct       R²os all  -10.2%  dev  -10.3%  hold   -9.6%  · better in 8/17 years
+  realised mean forward return by Mood tercile (set on the pool that day):
+     all      expensive +0.94% (1051) · middle +3.21% (1206) · cheap +3.03% (1895) · overall +2.55%
+     dev      expensive +1.44% (951) · middle +4.08% (961) · cheap +3.17% (1036) · overall +2.91%
+     holdout  expensive -3.75% (100) · middle -0.17% (245) · cheap +2.85% (859) · overall +1.69%
+══ +90D ══  out-of-sample R² vs the historical average (positive = smaller squared error)
+  app analogs k=10 (mean)  R²os all  -24.5%  dev  -21.3%  hold  -40.4%  · better in 3/17 years
+  Mood-nearest k=100       R²os all   -1.1%  dev   +1.1%  hold  -12.1%  · better in 8/17 years
+  linear on Mood pct       R²os all  -22.3%  dev  -23.4%  hold  -16.5%  · better in 8/17 years
+  realised mean forward return by Mood tercile (set on the pool that day):
+     all      expensive +1.37% (1051) · middle +5.15% (1206) · cheap +4.47% (1865) · overall +3.88%
+     dev      expensive +2.10% (951) · middle +6.47% (961) · cheap +4.45% (1036) · overall +4.35%
+     holdout  expensive -5.49% (100) · middle -0.03% (245) · cheap +4.50% (829) · overall +2.71%
+Card 'Similarity %' over 211 sampled days: median 79%, 10th pct 73%, 90th 84%
+Median |Mood gap| to today: app analogs 8.6 pts · 10 Mood-nearest 0.2 pts · Mood's own daily-sd across history 27.2

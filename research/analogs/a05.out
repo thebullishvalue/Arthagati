@@ -1,0 +1,94 @@
+grid built in 57s on 843 days
+
+══ +20D ══
+Mood Score itself (rank)                IC +0.120  dev +0.163  hold +0.167  yrs+ 16/17
+Mood decile base rate                   IC +0.058  dev +0.090  hold -0.020  yrs+ 11/17  vs Mood: better  3/17 t -3.33
+app features (z, equal)            k=10  IC +0.033  dev +0.092  hold -0.071  yrs+ 12/17  vs Mood: better  3/17 t -3.49
+app features (z, equal)            k=30  IC +0.016  dev +0.052  hold -0.012  yrs+ 10/17  vs Mood: better  2/17 t -4.18
+app features (z, equal)            k=100 IC +0.067  dev +0.099  hold +0.091  yrs+ 12/17  vs Mood: better  5/17 t -2.97
+Mood only                          k=10  IC +0.035  dev +0.036  hold +0.044  yrs+ 12/17  vs Mood: better  2/17 t -4.47
+Mood only                          k=30  IC +0.044  dev +0.084  hold -0.075  yrs+ 11/17  vs Mood: better  2/17 t -3.94
+Mood only                          k=100 IC +0.110  dev +0.138  hold +0.108  yrs+ 16/17  vs Mood: better  5/17 t -1.89
+Mood + trend (vs 200DMA)           k=10  IC +0.001  dev -0.022  hold +0.058  yrs+  7/17  vs Mood: better  3/17 t -4.20
+Mood + trend (vs 200DMA)           k=30  IC +0.034  dev +0.017  hold +0.082  yrs+ 13/17  vs Mood: better  5/17 t -2.59
+Mood + trend (vs 200DMA)           k=100 IC +0.078  dev +0.085  hold +0.181  yrs+ 17/17  vs Mood: better 10/17 t -0.24
+Mood + 1Y momentum                 k=10  IC +0.023  dev +0.050  hold -0.026  yrs+ 10/17  vs Mood: better  2/17 t -4.26
+Mood + 1Y momentum                 k=30  IC +0.034  dev +0.030  hold +0.082  yrs+ 13/17  vs Mood: better  3/17 t -4.71
+Mood + 1Y momentum                 k=100 IC +0.083  dev +0.093  hold +0.150  yrs+ 16/17  vs Mood: better  7/17 t -1.81
+Mood + drawdown                    k=10  IC +0.067  dev +0.057  hold +0.043  yrs+ 12/17  vs Mood: better  4/17 t -2.68
+Mood + drawdown                    k=30  IC +0.067  dev +0.084  hold -0.027  yrs+ 14/17  vs Mood: better  5/17 t -1.63
+Mood + drawdown                    k=100 IC +0.084  dev +0.119  hold +0.142  yrs+ 16/17  vs Mood: better 11/17 t -1.25
+Mood + realised vol                k=10  IC +0.082  dev +0.088  hold +0.056  yrs+ 12/17  vs Mood: better  2/17 t -4.69
+Mood + realised vol                k=30  IC +0.072  dev +0.075  hold +0.056  yrs+ 12/17  vs Mood: better  3/17 t -3.32
+Mood + realised vol                k=100 IC +0.104  dev +0.118  hold +0.162  yrs+ 13/17  vs Mood: better  4/17 t -1.59
+Mood + 14D change                  k=10  IC +0.082  dev +0.096  hold +0.085  yrs+ 13/17  vs Mood: better  2/17 t -3.96
+Mood + 14D change                  k=30  IC +0.076  dev +0.089  hold +0.039  yrs+ 13/17  vs Mood: better  4/17 t -3.73
+Mood + 14D change                  k=100 IC +0.085  dev +0.110  hold +0.118  yrs+ 14/17  vs Mood: better  3/17 t -4.30
+Mood + trend + vol                 k=10  IC +0.064  dev +0.047  hold +0.140  yrs+ 11/17  vs Mood: better  3/17 t -3.33
+Mood + trend + vol                 k=30  IC +0.057  dev +0.038  hold +0.101  yrs+ 13/17  vs Mood: better  3/17 t -3.09
+Mood + trend + vol                 k=100 IC +0.114  dev +0.112  hold +0.190  yrs+ 16/17  vs Mood: better  9/17 t +0.38
+price state only                   k=10  IC +0.043  dev -0.026  hold +0.248  yrs+ 12/17  vs Mood: better  5/17 t -2.53
+price state only                   k=30  IC +0.025  dev -0.041  hold +0.229  yrs+ 16/17  vs Mood: better  7/17 t -2.10
+price state only                   k=100 IC +0.053  dev +0.022  hold +0.123  yrs+ 17/17  vs Mood: better 12/17 t -0.08
+
+══ +60D ══
+Mood Score itself (rank)                IC +0.177  dev +0.204  hold +0.322  yrs+ 16/17
+Mood decile base rate                   IC +0.104  dev +0.132  hold +0.075  yrs+ 12/17  vs Mood: better  0/17 t -4.66
+app features (z, equal)            k=10  IC +0.062  dev +0.117  hold +0.007  yrs+ 13/17  vs Mood: better  2/17 t -5.04
+app features (z, equal)            k=30  IC +0.021  dev +0.056  hold +0.036  yrs+ 11/17  vs Mood: better  2/17 t -4.84
+app features (z, equal)            k=100 IC +0.042  dev +0.029  hold +0.207  yrs+ 12/17  vs Mood: better  1/17 t -3.92
+Mood only                          k=10  IC +0.056  dev +0.080  hold +0.003  yrs+ 16/17  vs Mood: better  4/17 t -3.25
+Mood only                          k=30  IC +0.066  dev +0.079  hold +0.087  yrs+ 14/17  vs Mood: better  1/17 t -4.01
+Mood only                          k=100 IC +0.092  dev +0.084  hold +0.206  yrs+ 14/17  vs Mood: better  2/17 t -3.22
+Mood + trend (vs 200DMA)           k=10  IC -0.026  dev +0.005  hold -0.109  yrs+  8/17  vs Mood: better  2/17 t -5.42
+Mood + trend (vs 200DMA)           k=30  IC -0.082  dev -0.102  hold +0.021  yrs+  9/17  vs Mood: better  1/17 t -5.27
+Mood + trend (vs 200DMA)           k=100 IC +0.080  dev +0.053  hold +0.255  yrs+ 15/17  vs Mood: better  8/17 t -1.33
+Mood + 1Y momentum                 k=10  IC -0.046  dev -0.007  hold -0.130  yrs+ 10/17  vs Mood: better  3/17 t -4.56
+Mood + 1Y momentum                 k=30  IC -0.001  dev -0.015  hold +0.118  yrs+ 11/17  vs Mood: better  3/17 t -3.70
+Mood + 1Y momentum                 k=100 IC +0.066  dev -0.001  hold +0.267  yrs+ 16/17  vs Mood: better  4/17 t -2.63
+Mood + drawdown                    k=10  IC +0.003  dev +0.027  hold -0.110  yrs+ 11/17  vs Mood: better  2/17 t -3.63
+Mood + drawdown                    k=30  IC +0.006  dev +0.058  hold -0.075  yrs+ 13/17  vs Mood: better  1/17 t -3.75
+Mood + drawdown                    k=100 IC +0.072  dev +0.086  hold +0.207  yrs+ 13/17  vs Mood: better  6/17 t -2.44
+Mood + realised vol                k=10  IC +0.058  dev +0.057  hold +0.028  yrs+ 11/17  vs Mood: better  2/17 t -4.10
+Mood + realised vol                k=30  IC -0.004  dev +0.003  hold -0.059  yrs+ 14/17  vs Mood: better  1/17 t -5.56
+Mood + realised vol                k=100 IC +0.040  dev +0.001  hold +0.231  yrs+ 13/17  vs Mood: better  3/17 t -4.16
+Mood + 14D change                  k=10  IC +0.095  dev +0.119  hold +0.083  yrs+ 13/17  vs Mood: better  2/17 t -4.64
+Mood + 14D change                  k=30  IC +0.022  dev +0.034  hold +0.039  yrs+ 14/17  vs Mood: better  1/17 t -4.46
+Mood + 14D change                  k=100 IC +0.091  dev +0.044  hold +0.273  yrs+ 13/17  vs Mood: better  5/17 t -2.63
+Mood + trend + vol                 k=10  IC -0.011  dev -0.051  hold +0.044  yrs+ 12/17  vs Mood: better  3/17 t -4.02
+Mood + trend + vol                 k=30  IC -0.080  dev -0.097  hold -0.062  yrs+ 10/17  vs Mood: better  1/17 t -5.07
+Mood + trend + vol                 k=100 IC +0.061  dev +0.036  hold +0.250  yrs+ 15/17  vs Mood: better  4/17 t -2.62
+price state only                   k=10  IC -0.079  dev -0.129  hold +0.072  yrs+  8/17  vs Mood: better  1/17 t -5.61
+price state only                   k=30  IC -0.070  dev -0.159  hold +0.161  yrs+ 10/17  vs Mood: better  2/17 t -4.51
+price state only                   k=100 IC +0.036  dev -0.006  hold +0.107  yrs+ 14/17  vs Mood: better  7/17 t -1.71
+
+══ +90D ══
+Mood Score itself (rank)                IC +0.188  dev +0.206  hold +0.355  yrs+ 15/17
+Mood decile base rate                   IC +0.086  dev +0.093  hold +0.148  yrs+ 10/17  vs Mood: better  3/17 t -3.35
+app features (z, equal)            k=10  IC +0.027  dev +0.080  hold -0.041  yrs+ 13/17  vs Mood: better  1/17 t -3.92
+app features (z, equal)            k=30  IC -0.004  dev -0.005  hold +0.138  yrs+ 13/17  vs Mood: better  1/17 t -5.28
+app features (z, equal)            k=100 IC +0.006  dev -0.032  hold +0.261  yrs+ 12/17  vs Mood: better  3/17 t -3.60
+Mood only                          k=10  IC +0.054  dev +0.064  hold +0.044  yrs+ 13/17  vs Mood: better  3/17 t -3.29
+Mood only                          k=30  IC +0.077  dev +0.078  hold +0.129  yrs+ 13/17  vs Mood: better  3/17 t -3.37
+Mood only                          k=100 IC +0.054  dev +0.016  hold +0.231  yrs+ 13/17  vs Mood: better  2/17 t -3.31
+Mood + trend (vs 200DMA)           k=10  IC -0.079  dev -0.040  hold -0.174  yrs+  8/17  vs Mood: better  1/17 t -5.39
+Mood + trend (vs 200DMA)           k=30  IC -0.070  dev -0.048  hold -0.085  yrs+  8/17  vs Mood: better  1/17 t -5.02
+Mood + trend (vs 200DMA)           k=100 IC +0.043  dev -0.002  hold +0.317  yrs+ 12/17  vs Mood: better  6/17 t -1.79
+Mood + 1Y momentum                 k=10  IC -0.054  dev -0.004  hold -0.249  yrs+  7/17  vs Mood: better  2/17 t -4.41
+Mood + 1Y momentum                 k=30  IC -0.022  dev -0.038  hold +0.084  yrs+  9/17  vs Mood: better  0/17 t -4.61
+Mood + 1Y momentum                 k=100 IC +0.036  dev -0.062  hold +0.323  yrs+ 14/17  vs Mood: better  4/17 t -2.07
+Mood + drawdown                    k=10  IC -0.026  dev -0.006  hold -0.128  yrs+ 10/17  vs Mood: better  1/17 t -3.95
+Mood + drawdown                    k=30  IC +0.015  dev +0.099  hold -0.196  yrs+ 13/17  vs Mood: better  3/17 t -4.16
+Mood + drawdown                    k=100 IC +0.051  dev +0.050  hold +0.289  yrs+ 12/17  vs Mood: better  6/17 t -2.59
+Mood + realised vol                k=10  IC +0.056  dev +0.074  hold -0.037  yrs+ 12/17  vs Mood: better  3/17 t -3.92
+Mood + realised vol                k=30  IC +0.020  dev +0.064  hold -0.136  yrs+ 13/17  vs Mood: better  1/17 t -4.09
+Mood + realised vol                k=100 IC +0.023  dev -0.032  hold +0.250  yrs+ 11/17  vs Mood: better  4/17 t -3.18
+Mood + 14D change                  k=10  IC +0.082  dev +0.083  hold +0.121  yrs+ 13/17  vs Mood: better  2/17 t -4.31
+Mood + 14D change                  k=30  IC +0.028  dev +0.038  hold +0.064  yrs+ 12/17  vs Mood: better  1/17 t -4.90
+Mood + 14D change                  k=100 IC +0.049  dev +0.006  hold +0.309  yrs+ 14/17  vs Mood: better  4/17 t -2.92
+Mood + trend + vol                 k=10  IC -0.094  dev -0.100  hold -0.123  yrs+ 10/17  vs Mood: better  3/17 t -3.81
+Mood + trend + vol                 k=30  IC -0.068  dev -0.033  hold -0.190  yrs+ 10/17  vs Mood: better  2/17 t -3.83
+Mood + trend + vol                 k=100 IC +0.022  dev -0.016  hold +0.258  yrs+ 15/17  vs Mood: better  4/17 t -2.13
+price state only                   k=10  IC -0.055  dev -0.043  hold -0.048  yrs+  6/17  vs Mood: better  3/17 t -4.23
+price state only                   k=30  IC -0.115  dev -0.170  hold +0.040  yrs+ 11/17  vs Mood: better  2/17 t -3.88
+price state only                   k=100 IC -0.039  dev -0.083  hold +0.095  yrs+ 13/17  vs Mood: better  6/17 t -1.58

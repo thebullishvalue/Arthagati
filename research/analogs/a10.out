@@ -1,0 +1,30 @@
+
+══ +20D ══  realised return minus the history's average known that day (pp), by the regime assigned that day
+                                      expensive                 middle                  cheap | cheap−exp. by year (yrs with both) | exp<0 yrs
+Mood terciles                 -0.6/ -2.0 ( 25%)      +0.2/ -1.3 ( 30%)      +0.6/ +0.2 ( 45%) | 3/3 mean +2.8 | 6/8
+PE terciles (raw)             -0.3/ -3.9 ( 45%)      +0.9/ -0.6 ( 35%)      +0.6/ +1.8 ( 20%) | 1/1 mean +5.8 | 7/10
+PE terciles (spliced)         -0.3/ -0.9 ( 65%)      +0.9/ +1.1 ( 21%)      +0.6/ +nan ( 14%) | 1/1 mean +5.8 | 10/14
+Mood bands ±20 (3)            -0.6/ -2.2 ( 21%)      -0.1/ -1.3 ( 45%)      +1.6/ +0.2 ( 33%) | 1/1 mean +2.5 | 5/7
+
+══ +60D ══  realised return minus the history's average known that day (pp), by the regime assigned that day
+                                      expensive                 middle                  cheap | cheap−exp. by year (yrs with both) | exp<0 yrs
+Mood terciles                 -1.4/ -6.7 ( 25%)      +1.0/ -3.0 ( 30%)      +0.7/ -0.1 ( 45%) | 3/3 mean +6.4 | 5/8
+PE terciles (raw)             -0.8/ -6.6 ( 46%)      +2.3/ -1.7 ( 35%)      +1.1/ +3.0 ( 19%) | 1/1 mean +12.1 | 6/10
+PE terciles (spliced)         -0.8/ -2.5 ( 66%)      +2.3/ +2.3 ( 20%)      +1.1/ +nan ( 14%) | 1/1 mean +12.1 | 9/14
+Mood bands ±20 (3)            -1.9/ -8.5 ( 22%)      -0.1/ -2.7 ( 46%)      +3.7/ -0.1 ( 33%) | 1/1 mean +13.4 | 5/7
+
+══ +125D ══  realised return minus the history's average known that day (pp), by the regime assigned that day
+                                      expensive                 middle                  cheap | cheap−exp. by year (yrs with both) | exp<0 yrs
+Mood terciles                 -1.9/-12.2 ( 25%)      +2.7/ -5.7 ( 31%)      +1.3/ +0.4 ( 44%) | 2/3 mean +2.9 | 5/8
+PE terciles (raw)             -1.3/-12.3 ( 47%)      +4.6/ -2.2 ( 35%)      +3.6/ +4.2 ( 18%) | 1/1 mean +26.2 | 6/10
+PE terciles (spliced)         -1.3/ -3.3 ( 67%)      +4.6/ +2.6 ( 19%)      +3.6/ +nan ( 14%) | 1/1 mean +26.2 | 9/14
+Mood bands ±20 (3)            -2.7/-13.7 ( 22%)      +0.9/ -4.9 ( 46%)      +5.5/ +0.3 ( 32%) | 1/1 mean +17.5 | 5/7
+
+══ +250D ══  realised return minus the history's average known that day (pp), by the regime assigned that day
+                                      expensive                 middle                  cheap | cheap−exp. by year (yrs with both) | exp<0 yrs
+Mood terciles                 -3.1/-17.9 ( 25%)      +5.2/-11.7 ( 31%)      +6.1/ +2.3 ( 44%) | 2/3 mean +6.4 | 4/8
+PE terciles (raw)             -1.2/ -8.1 ( 48%)      +6.6/ -2.6 ( 34%)     +12.1/ +5.5 ( 18%) | 1/1 mean +47.0 | 7/10
+PE terciles (spliced)         -1.2/ -3.6 ( 67%)      +6.6/ +5.1 ( 18%)     +12.1/ +nan ( 15%) | 1/1 mean +47.0 | 9/13
+Mood bands ±20 (3)            -4.6/-17.7 ( 22%)      +3.7/-11.2 ( 47%)     +11.7/ +2.9 ( 31%) | 1/1 mean +14.0 | 5/7
+
+cells: dev / holdout mean excess, (share of days)

@@ -1,0 +1,30 @@
+
+measured: holdout from 2021-10-26
+   dev      +20D   +2.3pp p 0.048 (177.1 win) | +60D   +7.0pp p 0.014 (59.0 win) | +125D  +15.1pp p 0.002 (28.3 win) | +250D  +28.3pp p 0.002 (14.2 win)
+   holdout  +20D   +2.4pp p 0.100 (62.2 win) | +60D   +8.4pp p 0.002 (20.1 win) | +125D  +13.9pp p 0.008 ( 9.1 win) | +250D  +20.4pp p 0.002 ( 4.1 win)
+   all      +20D   +1.8pp p 0.034 (239.3 win) | +60D   +4.9pp p 0.028 (79.1 win) | +125D  +10.7pp p 0.002 (37.4 win) | +250D  +22.3pp p 0.002 (18.2 win)
+   order Bearish<Neutral<Bullish in the outcomes known at each year-end 2010–2025: +20D 15/16 · +60D 16/16 · +125D 16/16 · +250D 16/16
+
+rates: holdout from 2021-10-26
+   dev      +20D   +0.6pp p 0.347 (177.1 win) | +60D   +3.5pp p 0.156 (59.0 win) | +125D   +8.1pp p 0.084 (28.3 win) | +250D  +22.9pp p 0.002 (14.2 win)
+   holdout  +20D   +2.8pp p 0.036 (62.2 win) | +60D   +7.7pp p 0.002 (20.1 win) | +125D  +11.4pp p 0.030 ( 9.1 win) | +250D  +19.3pp p 0.002 ( 4.1 win)
+   all      +20D   +0.6pp p 0.226 (239.3 win) | +60D   +2.6pp p 0.084 (79.1 win) | +125D   +6.0pp p 0.026 (37.4 win) | +250D  +17.8pp p 0.002 (18.2 win)
+   order Bearish<Neutral<Bullish in the outcomes known at each year-end 2010–2025: +20D 13/16 · +60D 15/16 · +125D 16/16 · +250D 16/16
+
+broad: holdout from 2021-10-26
+   dev      +20D   +0.4pp p 0.415 (177.1 win) | +60D   +1.5pp p 0.365 (59.0 win) | +125D   +5.3pp p 0.150 (28.3 win) | +250D  +19.2pp p 0.040 (14.2 win)
+   holdout  +20D   +3.6pp p 0.020 (62.2 win) | +60D   +8.3pp p 0.002 (20.1 win) | +125D  +11.6pp p 0.002 ( 9.1 win) | +250D  +18.4pp p 0.002 ( 4.1 win)
+   all      +20D   +0.6pp p 0.263 (239.3 win) | +60D   +1.4pp p 0.275 (79.1 win) | +125D   +3.8pp p 0.162 (37.4 win) | +250D  +14.7pp p 0.002 (18.2 win)
+   order Bearish<Neutral<Bullish in the outcomes known at each year-end 2010–2025: +20D 0/16 · +60D 2/16 · +125D 15/16 · +250D 16/16
+
+valuation: holdout from 2021-10-26
+   dev      +20D   -0.4pp p 0.641 (177.1 win) | +60D   -1.3pp p 0.693 (59.0 win) | +125D   +1.4pp p 0.517 (28.3 win) | +250D  +18.5pp p 0.092 (14.2 win)
+   holdout  +20D   +2.6pp p 0.060 (62.2 win) | +60D   +4.8pp p 0.142 (20.1 win) | +125D   +6.3pp p 0.232 ( 9.1 win) | +250D   +9.7pp p 0.315 ( 4.1 win)
+   all      +20D   +0.4pp p 0.331 (239.3 win) | +60D   +0.3pp p 0.473 (79.1 win) | +125D   +1.9pp p 0.341 (37.4 win) | +250D  +14.5pp p 0.070 (18.2 win)
+   order Bearish<Neutral<Bullish in the outcomes known at each year-end 2010–2025: +20D 0/16 · +60D 0/16 · +125D 0/16 · +250D 15/16
+
+breadth: holdout from 2021-10-26
+   dev      +20D   +0.4pp p 0.409 (177.1 win) | +60D   +1.1pp p 0.471 (59.0 win) | +125D   +2.0pp p 0.479 (28.3 win) | +250D  +13.9pp p 0.046 (14.2 win)
+   holdout  +20D   +0.8pp p 0.283 (62.2 win) | +60D   +2.7pp p 0.170 (20.1 win) | +125D   +4.3pp p 0.311 ( 9.1 win) | +250D  +10.0pp p 0.002 ( 4.1 win)
+   all      +20D   +0.3pp p 0.371 (239.3 win) | +60D   +0.6pp p 0.413 (79.1 win) | +125D   +1.2pp p 0.389 (37.4 win) | +250D  +10.5pp p 0.102 (18.2 win)
+   order Bearish<Neutral<Bullish in the outcomes known at each year-end 2010–2025: +20D 0/16 · +60D 0/16 · +125D 6/16 · +250D 16/16
