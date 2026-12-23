@@ -111,6 +111,8 @@ class PrecedentReport:
     episode_counts: dict
     #: band -> days read in the band outside any episode (brief crossings of the edge)
     brief_days: dict = field(default_factory=dict)
+    #: band -> every scored day read in the band; the denominator of an episode's weight
+    band_days: dict = field(default_factory=dict)
     today: dict = field(default_factory=dict)
     horizons: list = field(default_factory=list)
 
@@ -351,5 +353,6 @@ def build(mood_df: pd.DataFrame, horizons: Iterable[int] = HORIZONS,
         validated_horizons=validated, descriptive_horizons=descriptive,
         p_value=float(p), n_permutations=int(n_permutations),
         spread=spread, ordered=ordered, rows=rows, episodes=episodes,
-        episode_counts=ep_counts, brief_days=brief, today=today, horizons=horizons,
+        episode_counts=ep_counts, brief_days=brief, band_days={BANDS[k]: v for k, v in band_days.items()},
+        today=today, horizons=horizons,
     )

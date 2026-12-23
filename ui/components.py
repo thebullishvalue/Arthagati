@@ -1084,6 +1084,7 @@ def render_data_table(
     col_labels: dict[str, str] | None = None,
     max_height: int = 520,
     row_height: int = 30,
+    bar_cols: dict[str, float] | None = None,
 ) -> None:
     """Render a DataFrame as the app's one institutional table.
 
@@ -1116,6 +1117,10 @@ def render_data_table(
         the index if shown, else the first column).
     col_labels : explicit header overrides ``{raw_name: display}``; any column
         not listed is auto-prettified (``RSI_Osc`` → ``RSI Osc``).
+    bar_cols : numeric columns drawn with a share bar before the figure,
+        ``{column: full_scale}`` — a weight of 49 on a scale of 100 fills half the
+        bar. For a share that is the point of the column, so the eye can compare
+        rows without reading them.
     """
     if df is None or getattr(df, "empty", True):
         st.markdown('<div class="panel-state">No rows to display.</div>',
@@ -1160,9 +1165,18 @@ def render_data_table(
             cells.append(f'<th class="{cls}">{html_mod.escape(_header(c))}</th>')
         return "".join(cells)
 
+    bar_cols = {c: float(v) for c, v in (bar_cols or {}).items() if c in numeric_cols and v}
+
     def _value_html(c: str, val) -> str:
         p = col_precision.get(c, precision)
         text = _fmt_cell(val, p)
+        if c in bar_cols and text != "—":
+            try:
+                frac = min(1.0, max(0.0, float(val) / bar_cols[c]))
+            except (TypeError, ValueError):
+                frac = 0.0
+            return (f'<span class="tt-bar"><span style="width:{frac * 100:.1f}%;"></span></span>'
+                    f'<span class="tt-bar-num">{text}</span>')
         if c in sign_cols and text != "—" and not _NONZERO.search(text):
             # Zero on screen is zero: no sign and no colour, whatever the unrounded value was
             # (+0.004 shown as 0.00 took the gain colour, a row of "zeros" read as a split).
@@ -1272,6 +1286,10 @@ def render_data_table(
     tbody td.num {{ text-align:right; }}
     tbody td.lbl {{ font-weight:600; color:{t['ink_primary']}; }}
     tbody td.txt {{ color:{t['ink_tertiary']}; }}
+    .tt-bar {{ display:inline-block; width:64px; height:4px; margin-right:10px; vertical-align:middle;
+               background:{t['border']}; border-radius:2px; overflow:hidden; }}
+    .tt-bar > span {{ display:block; height:100%; background:{t['accent']}; border-radius:2px; }}
+    .tt-bar-num {{ display:inline-block; min-width:2.6em; text-align:right; }}
     </style></head><body>
     <div class="tt-scroll"><table>
     <thead><tr>{_header_cells()}</tr></thead>

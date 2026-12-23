@@ -33,12 +33,17 @@ v2.14.0 is not on main: it is the research branch `research/v2.14.0` (the PE-bre
   its floor of ten independent windows: on this sheet Measured, Rates & Liquidity and Broad hold the order;
   Valuation & Volatility, Breadth Only, Legacy and Classic do not; Minimal reads no Bearish day in the holdout,
   so the page says there is too little to test.
-- **The page follows the reading order.** Trust: the order chart (before the holdout, on it, the all-days
-  level as a tick), the verdict, the spreads and their significance. Anchor: today's band and its gap to all
-  days at each horizon. Events: the past episodes of today's band, newest first, each with its span, its
-  Mood at entry and furthest, NIFTY across it, what followed it, and the weight it carries in the band's base
-  rate — one 2021–2024 stretch is 49% of all Bullish days, and the page says so. Detail: NIFTY with the band
-  tape beneath it, and the full band × horizon table, split at the holdout.
+- **The page follows the house reading order, with the answer first in weight.** Trust is one strip, as on the
+  Mood page: the verdict, the +60D holdout spread beside its pre-holdout value, the significance, and how many
+  episodes each side has in the holdout (amber under eight); a card appears there only when the order did not
+  hold or could not be tested. Anchor is the answer: today's band against all days at each horizon, the order
+  chart with today's band at full strength and the others muted, and what the gap does and does not mean.
+  State is today's stretch, described and not tested: since when, Mood at entry and furthest, NIFTY across
+  it, its weight, and what followed its days whose windows have closed. Events is a dated log of the band's
+  completed episodes with their weight drawn as a bar, so a stretch carrying half the base rate shows at a
+  glance; one 2021–2024 stretch is 49% of all Bullish days. Detail is NIFTY with the band tape beneath it,
+  the full band × horizon table split at the holdout, and the method. Today's band starts 574px down at
+  1440px wide and 1,191px on a 390px phone.
 - An episode is a stretch in one band; a break of under 20 sessions continues it, and a stretch of under 5
   days is a crossing of the band edge, counted in the base rate but not as an episode.
 - The landing page's Precedent card describes the new page.
@@ -46,6 +51,7 @@ v2.14.0 is not on main: it is the research branch `research/v2.14.0` (the PE-bre
 ### Added
 - `precedent.py`, beside `validation.py`: the band order's measurement, nothing fitted, built in ~0.05 s.
 - `fmt.pts` for differences in percentage points.
+- `render_data_table(bar_cols=…)`: a share drawn as a bar before the figure, for a column whose point is a share.
 
 ### Removed
 - `find_similar_periods`, `_ledoit_wolf_shrinkage`, `mahalanobis_distance_batch`, `cosine_similarity`, the
