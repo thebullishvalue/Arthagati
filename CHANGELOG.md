@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.15.1] — 2026-12-24 — *Episodes on lanes*
+### Changed
+- **Band History draws each band's episodes on a lane of its own, under NIFTY.** It was one tape beneath NIFTY,
+  a sliver per day in the band's colour: the band was told by colour alone, every short crossing of a band
+  edge flickered, the tape's unit was the day while the page above counts episodes, and a block of saturated
+  colour was the loudest thing in the panel. Now Bullish, Neutral and Bearish each have a lane, top to bottom
+  in the order of the score, and an episode is one bar, as in the Past Episodes log (a break of under 20
+  sessions continues it; a stretch under 5 sessions is not drawn, though its days still count). Today's band
+  is at full strength and its episodes are washed behind NIFTY, so what NIFTY did through them reads off the
+  line; the other two bands are muted. An episode holding a quarter or more of its band's days carries its
+  share on the bar: 49% on the 2021–2024 Bullish stretch, 36% on the 2014–2015 Bearish one. Hovering a bar
+  gives its dates, sessions, share and what followed; hovering NIFTY gives the day's close and its band. The
+  holdout line is a named reference line. Checked in Paper and Slate at 1440px and on a 390px phone.
+
+---
+
 ## [v2.15.0] — 2026-12-23 — *The record, not the matches*
 v2.14.0 is not on main: it is the research branch `research/v2.14.0` (the PE-break splice of Study B).
 

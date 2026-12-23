@@ -18,7 +18,7 @@ Reading order — the house convention (see tab_mood.py):
   2 ANCHOR   what followed this band?     Today's Band                the answer, and the chart it rests on
   3 STATE    where does today stand?      Today's Stretch             the current run, described, not tested
   4 EVENTS   which episodes made it?      Past Episodes               a dated log; a ledger closes the story
-  5 DETAIL   where did the bands fall?    Band History                the tape, every base rate, the method
+  5 DETAIL   where did the bands fall?    Band History                episode lanes, every base rate, the method
 
 The trust layer is a strip, not a section of evidence: the reader comes for the answer, and the strip says
 whether it may be read as a ranking before they reach it. When the order did not hold, a card says so there.
@@ -45,7 +45,7 @@ from ui.components import (
     render_section_header,
     render_table_panel,
 )
-from ui.theme import chart_color, chart_layout, chart_rgba, grid_rgba, style_axes
+from ui.theme import _chart_theme, chart_color, chart_layout, chart_rgba, grid_rgba, panel_bg, style_axes
 
 #: Band → (chart colour, card tier, chip tone, bar fill). Bullish is emerald and Bearish rose, as on every page.
 _BAND_STYLE = {
@@ -376,32 +376,92 @@ def _render_events(r: dict) -> None:
 
 # ── 5 · DETAIL ───────────────────────────────────────────────────────────────
 def _history_chart(mood_df: pd.DataFrame, r: dict) -> go.Figure:
-    """NIFTY across the whole history, with the band the engine read each day as a tape beneath it."""
+    """NIFTY across the whole history, and beneath it each band's episodes on a lane of its own.
+
+    Lanes, not one mixed tape. The band is told by position as well as colour; an episode is one bar, as in the
+    log above, rather than a run of daily slivers; and episodes that overlap (a Neutral spell inside a bridged
+    Bullish stretch) do not hide each other. Today's band is drawn at full strength and washed behind NIFTY,
+    the other two are context, as in the order chart. Neutral is the middle of the scale, so it gets the grey.
+    """
+    focus = r["today"]["band"]
     dates = pd.to_datetime(mood_df["DATE"]).reset_index(drop=True)
     valid = (~mood_df["Is_Warmup"].to_numpy(dtype=bool)) if "Is_Warmup" in mood_df.columns else None
     b = prec.band_index(mood_df["Mood_Score"].to_numpy(dtype=float), valid)
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.84, 0.16])
-    fig.add_trace(go.Scattergl(x=dates, y=mood_df["NIFTY"], mode="lines", name="NIFTY 50",
-                               line=dict(color=chart_color("accent"), width=1.3),
-                               hovertemplate="NIFTY %{y:,.0f}<extra></extra>"), row=1, col=1)
-    t = dates.astype("int64").to_numpy() / 1e6
-    w = np.r_[np.diff(t), np.median(np.diff(t))] if len(t) > 1 else np.full(len(t), 864e5)
     names = np.array(["Warm-up"] + list(prec.BANDS))[b + 1]
-    colours = [chart_rgba("slate", 0.10) if k < 0 else chart_rgba(_BAND_STYLE[prec.BANDS[k]][0], 0.85) for k in b]
-    fig.add_trace(go.Bar(x=dates, y=np.ones(len(dates)), width=w, offset=0.0, name="Band",
-                         marker=dict(color=colours, line=dict(width=0)), showlegend=False,
-                         customdata=names, hovertemplate="%{customdata}<extra></extra>"), row=2, col=1)
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.06, row_heights=[0.70, 0.30])
+    fig.add_trace(go.Scatter(
+        x=dates, y=mood_df["NIFTY"], mode="lines", name="NIFTY 50", customdata=names,
+        line=dict(color=chart_color("accent"), width=1.6),
+        hovertemplate="%{x|%d %b %Y} · NIFTY %{y:,.0f} · read %{customdata}<extra></extra>"), row=1, col=1)
+
+    day = pd.Timedelta(days=1)
+    tick = _chart_theme()["tick"]          # secondary text ink: labels and reference lines
+    for band in prec.BANDS:
+        eps = [e for e in r["episodes"] if e["band"] == band]
+        if not eps:
+            continue
+        colour = _BAND_STYLE[band][0]
+        alpha = 0.90 if band == focus else 0.45
+        start = [pd.Timestamp(e["start"]) for e in eps]
+        end = [pd.Timestamp(e["end"]) + day for e in eps]
+        fig.add_trace(go.Bar(
+            orientation="h", y=[band] * len(eps), base=start,
+            x=[(e1 - s1).total_seconds() * 1000.0 for s1, e1 in zip(start, end)],
+            width=0.46, marker=dict(color=chart_rgba(colour, alpha), line=dict(width=0), cornerradius=3),
+            hoverinfo="skip", showlegend=False), row=2, col=1)
+        # The hit layer: invisible points along each bar, so a short episode is not a one-pixel target.
+        hx, hy, hc = [], [], []
+        for e, s1, e1 in zip(eps, start, end):
+            span = pd.date_range(s1, e1 - day, periods=max(2, min(60, e["span"] // 5 + 2)))
+            fwd = " · ".join(f"+{h}D {fmt.pct(e['fwd'][str(h)]['mean'])}" for h in r["horizons"][:3])
+            label = (f"{band} · {_day(e['start'])} → {'today' if e['ongoing'] else _day(e['end'])}<br>"
+                     f"{e['days']:,} sessions · {e['weight']:.1f}% of {band} days<br>followed by {fwd}")
+            hx += list(span); hy += [band] * len(span); hc += [label] * len(span)
+        fig.add_trace(go.Scatter(x=hx, y=hy, mode="markers", marker=dict(size=16, opacity=0), customdata=hc,
+                                 hovertemplate="%{customdata}<extra></extra>", showlegend=False), row=2, col=1)
+        if band == focus:
+            for s1, e1 in zip(start, end):
+                fig.add_vrect(x0=s1, x1=e1, row=1, col=1, fillcolor=chart_rgba(colour, 0.09), line_width=0,
+                              layer="below")
+        heavy = max(eps, key=lambda e: e["weight"])
+        if heavy["weight"] >= 25:
+            mid = pd.Timestamp(heavy["start"]) + (pd.Timestamp(heavy["end"]) - pd.Timestamp(heavy["start"])) / 2
+            fig.add_annotation(x=mid, y=band, xref="x2", yref="y2", showarrow=False, text=f"{heavy['weight']:.0f}%",
+                               font=dict(size=10, family="JetBrains Mono, monospace",
+                                         color=_ink_on(chart_color(colour), alpha)))
+
+    first_scored = dates[int(np.flatnonzero(b >= 0)[0])] if (b >= 0).any() else dates.iloc[-1]
+    if first_scored > dates.iloc[0]:
+        fig.add_vrect(x0=dates.iloc[0], x1=first_scored, row=2, col=1, fillcolor=grid_rgba(0.035), line_width=0,
+                      layer="below")
     if r.get("holdout_start"):
         x0 = pd.Timestamp(r["holdout_start"])
         fig.add_shape(type="line", xref="x", yref="paper", x0=x0, x1=x0, y0=0, y1=1,
-                      line=dict(color=grid_rgba(0.35), width=1, dash="dash"))
-    fig.update_layout(**chart_layout(height=420, show_legend=False))
-    fig.update_layout(barmode="overlay", bargap=0, hovermode="x unified")
+                      line=dict(color=tick, width=1.5, dash="dash"))
+        fig.add_annotation(x=x0, y=1, xref="x", yref="paper", yanchor="bottom", xanchor="right", xshift=-4,
+                           text=f"holdout from {_day(r['holdout_start'])}", showarrow=False,
+                           font=dict(size=10, family="JetBrains Mono, monospace", color=tick))
+
+    fig.update_layout(**chart_layout(height=470, show_legend=False))
+    fig.update_layout(barmode="overlay", hovermode="x", bargap=0)
     style_axes(fig, y_title="NIFTY 50", row=1, col=1)
     fig.update_yaxes(type="log", tickformat=",.0f", row=1, col=1)
     style_axes(fig, row=2, col=1)
-    fig.update_yaxes(visible=False, range=[0, 1], row=2, col=1)
+    fig.update_yaxes(type="category", categoryorder="array", categoryarray=list(prec.BANDS), showgrid=False,
+                     zeroline=False, row=2, col=1)
+    # A horizontal bar's length is a number of milliseconds, so Plotly would make the shared axis numeric unless told.
+    fig.update_xaxes(type="date", range=[dates.iloc[0], dates.iloc[-1] + pd.Timedelta(days=20)])
     return fig
+
+
+def _ink_on(fill_hex: str, alpha: float) -> str:
+    """White or near-black, whichever reads on ``fill_hex`` laid at ``alpha`` over the panel."""
+    ground = panel_bg().lstrip("#")
+    fill = fill_hex.lstrip("#")
+    rgb = [alpha * int(fill[i:i + 2], 16) + (1 - alpha) * int(ground[i:i + 2], 16) for i in (0, 2, 4)]
+    lin = [(c / 255) / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb]
+    lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    return "#FFFFFF" if lum < 0.36 else "#141920"
 
 
 def _detail_table(r: dict) -> pd.DataFrame:
@@ -421,17 +481,22 @@ def _detail_table(r: dict) -> pd.DataFrame:
 def _render_detail(mood_df: pd.DataFrame, r: dict) -> None:
     render_section_header(
         "Band History",
-        "NIFTY across the whole history with the band the engine read on each day beneath it, and every "
-        "base rate the page is built from. The dashed line is the start of the holdout.",
+        "Where each band's episodes fell across the whole history, under NIFTY, and every base rate the page "
+        "is built from.",
         icon="chart",
         accent="rose",
     )
     dates = pd.to_datetime(mood_df["DATE"])
+    band = r["today"]["band"]
     render_chart_panel(
         _history_chart(mood_df, r), key="an-history",
-        context=f"{fmt.when(dates.iloc[0])} — {fmt.when(dates.iloc[-1])} · log scale",
-        footer="Tape: rose Bearish, grey Neutral, emerald Bullish, faint the warm-up rows the engine does not "
-               "score.",
+        context=f"{fmt.when(dates.iloc[0])} — {fmt.when(dates.iloc[-1])} · NIFTY 50, log scale · {band} episodes "
+                "shaded",
+        footer=f"Lanes: each band's episodes, as in the log above; a break of under {prec.EPISODE_GAP} sessions "
+               f"continues one. Stretches under {prec.MIN_EPISODE_DAYS} sessions are not drawn; their days still "
+               f"count. The figure on a bar: its share of the band's days, where one episode holds a quarter or "
+               f"more. Today's band at full strength and shaded behind NIFTY. Dashed: the start of the holdout. Grey "
+               f"at the left: the warm-up, which the engine does not score.",
     )
     render_table_panel(
         _detail_table(r), key="an-base-rates", label_col="Band",
