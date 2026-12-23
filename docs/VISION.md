@@ -24,6 +24,13 @@
 > holdout, the composite scored −0.04 to +0.02 at 5 to 125 days and none of its
 > four components survived a multiple-testing correction, alone or beyond the
 > Mood Score. The sections stay as the record of why it was built.
+>
+> v2.15.0 removed step 5's analog matcher — §2-H and the Similar Periods
+> pipeline in §4. Rebuilt day by day from what was known on each day, its
+> matches ranked what followed NIFTY worse than ten random past dates did, at
+> 20, 60 and 90 days. The Analogs page now reports what followed each mood band
+> and whether the bands' order held out of sample (`precedent.py`; see the
+> Guide). The sections stay as the record.
 
 ---
 

@@ -165,14 +165,6 @@ from config import (  # noqa: E402
     ANUMAAN_COVER,
     ANUMAAN_TOUCH,
     ANUMAAN_ETA,
-    SIMILAR_W_MAHA,
-    SIMILAR_W_TRAJ,
-    SIMILAR_W_RECV,
-    SIMILAR_MIN_SEPARATION,
-    SIMILAR_EXCLUDE_TAIL,
-    TRAJ_WINDOW,
-    SIMILAR_ROC_LEN,
-    BACKTEST_HORIZON,
     OU_PROJ_DAYS,
     STALE_DATA_DAYS,
     MOOD_BAND_INNER,
@@ -285,8 +277,6 @@ def alma(series, window, offset=0.85, sigma=6.0):
 #   kalman_filter_1d                → mood smoothing            → adaptive noise filtering
 #   rolling_hurst                   → diagnostics (output only) → trending vs reverting
 #   rolling_entropy                 → diagnostics (output only) → market disorder
-#   mahalanobis_distance_batch      → similar periods           → covariance-aware matching
-#   cosine_similarity               → similar periods           → trajectory shape matching
 #   detect_regime_transitions       → regime diagnostics        → quadrant classification
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -711,55 +701,6 @@ def rolling_entropy(series, window=60, n_bins=15):
         result[i] = shannon_entropy(values[:i + 1], n_bins)
         
     return result
-
-def _ledoit_wolf_shrinkage(S, n):
-    """
-    Ledoit & Wolf (2004) analytical shrinkage estimator.
-    Σ* = δ·F + (1−δ)·S  where F = (tr(S)/p)·I  (scaled identity target).
-    Optimal δ minimises E[‖Σ*−Σ‖²_F] under standard asymptotics.
-    Returns the shrunk covariance matrix — always well-conditioned.
-    """
-    p = S.shape[0]
-    if p == 0 or n < 2:
-        return S
-    trace_S = np.trace(S)
-    mu = trace_S / p                       # target = μ·I
-    delta_mat = S - mu * np.eye(p)
-    sum_sq = np.sum(delta_mat ** 2)        # ‖S − μI‖²_F
-    # Optimal shrinkage intensity (OAS closed-form, Chen et al. 2010)
-    rho_num = ((1.0 - 2.0 / p) * sum_sq + trace_S ** 2)
-    rho_den = ((n + 1.0 - 2.0 / p) * (sum_sq + trace_S ** 2 / p))
-    rho = np.clip(rho_num / max(rho_den, 1e-12), 0.0, 1.0)
-    return (1.0 - rho) * S + rho * mu * np.eye(p)
-
-def mahalanobis_distance_batch(features, center, cov_matrix):
-    """
-    Mahalanobis distance: d_M = √((x−μ)ᵀ Σ⁻¹ (x−μ))
-    Uses Ledoit-Wolf analytical shrinkage (2004) for a well-conditioned
-    covariance inverse, replacing ad-hoc diagonal regularization.
-    Used in: find_similar_periods
-    """
-    diff = features - center
-    n_samples = features.shape[0]
-    shrunk_cov = _ledoit_wolf_shrinkage(cov_matrix, n_samples)
-    try:
-        cov_inv = np.linalg.inv(shrunk_cov)
-    except np.linalg.LinAlgError:
-        cov_inv = np.linalg.pinv(shrunk_cov)
-    left = diff @ cov_inv
-    d_sq = np.maximum(np.sum(left * diff, axis=1), 0)
-    return np.sqrt(d_sq)
-
-def cosine_similarity(a, b):
-    """
-    Cosine similarity — measures trajectory shape match irrespective of magnitude.
-    Used in: find_similar_periods → trajectory matching
-    """
-    a, b = np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
-    norm_a, norm_b = np.linalg.norm(a), np.linalg.norm(b)
-    if norm_a < 1e-12 or norm_b < 1e-12:
-        return 0.0
-    return np.dot(a, b) / (norm_a * norm_b)
 
 def detect_regime_transitions(
     hurst_values,
@@ -1544,167 +1485,6 @@ def calculate_anumaan(df, source_col: str = 'Mood_Score') -> pd.DataFrame:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# SIMILAR PERIODS FINDER
-# ══════════════════════════════════════════════════════════════════════════════
-
-@st.cache_data(max_entries=5, show_spinner=False)
-def find_similar_periods(
-    df,
-    top_n: int = 10,
-    recency_weight: float = SIMILAR_W_RECV,
-    min_separation: int = SIMILAR_MIN_SEPARATION,
-):
-    """
-    Historical analog matching.
-
-    3-part scoring:
-      1. Mahalanobis distance   — covariance-aware state matching
-         Features: mood, volatility, NIFTY momentum, Hurst, entropy
-      2. Trajectory cosine      — detrended mood path shape
-      3. Exponential recency    — prefer recent analogs
-
-    Two corrections versus the previous implementation.
-
-    SEPARATION. ``nlargest`` returned whichever rows scored highest, and
-    adjacent trading days describe near-identical states — so the "top 10"
-    routinely collapsed onto two or three episodes (measured: five of ten
-    inside a 32-row window). Downstream the UI quotes a median forward
-    return and a hit rate over those ten rows as though they were ten
-    independent observations. Selection is now greedy with a
-    ``min_separation`` gap, and the count of distinct episodes is returned
-    so the UI can report the effective sample size honestly.
-
-    RECENCY WEIGHT. ``recency_weight`` was scaled into the recency term and
-    then normalised straight back out, making the parameter a no-op —
-    passing 0.1 or 99.0 returned identical analogs. It is now the actual
-    blend weight.
-    """
-    if df.empty or 'Mood_Score' not in df.columns:
-        return []
-
-    latest = df.iloc[-1]
-    n = len(df)
-
-    # Exclude the trailing window: those rows cannot have a full set of
-    # forward returns, so including them biases the outcome tiles.
-    tail = min(SIMILAR_EXCLUDE_TAIL, max(n - 5, 1))
-    historical = df.iloc[:-tail].copy() if n > tail else df.iloc[:-1].copy()
-    # Warm-up rows are scored with borrowed statistics — not comparable states.
-    if 'Is_Warmup' in historical.columns:
-        historical = historical[~historical['Is_Warmup'].astype(bool)]
-    if historical.empty or len(historical) < 5:
-        return []
-
-    # ── Feature vectors ─────────────────────────────────────────────────
-    nifty_roc = df['NIFTY'].pct_change(SIMILAR_ROC_LEN).fillna(0).values
-    hist_pos = np.array([df.index.get_loc(i) for i in historical.index], dtype=int)
-
-    current_features = [latest['Mood_Score'], latest['Mood_Volatility']]
-    hist_arrays = [historical['Mood_Score'].values, historical['Mood_Volatility'].values]
-
-    current_features.append(nifty_roc[-1] if len(nifty_roc) > 0 else 0.0)
-    hist_arrays.append(nifty_roc[hist_pos])
-
-    for col in ('Hurst', 'Market_Entropy'):
-        if col in df.columns:
-            current_features.append(latest[col])
-            hist_arrays.append(historical[col].values)
-
-    current_vec = np.array(current_features, dtype=np.float64)
-    hist_matrix = np.column_stack(hist_arrays)
-
-    for col in range(hist_matrix.shape[1]):
-        col_data = hist_matrix[:, col]
-        valid = np.isfinite(col_data)
-        median_val = np.median(col_data[valid]) if valid.any() else 0.0
-        hist_matrix[~valid, col] = median_val
-    current_vec = np.where(np.isfinite(current_vec), current_vec, 0.0)
-
-    # ── Part 1: Mahalanobis distance ────────────────────────────────────
-    cov_matrix = np.cov(hist_matrix, rowvar=False)
-    if cov_matrix.ndim < 2:
-        cov_matrix = np.array([[max(float(cov_matrix), 1e-6)]])
-
-    maha_dist = mahalanobis_distance_batch(hist_matrix, current_vec, cov_matrix)
-    max_dist = maha_dist.max() if maha_dist.max() > 0 else 1.0
-    maha_sim = 1.0 - (maha_dist / max_dist)
-
-    # ── Part 2: Trajectory cosine similarity ────────────────────────────
-    traj_sim = np.zeros(len(historical))
-    if n > TRAJ_WINDOW:
-        _traj_x = np.arange(TRAJ_WINDOW, dtype=np.float64)
-        _traj_xm = _traj_x - _traj_x.mean()
-        _traj_xvar = np.sum(_traj_xm ** 2)
-
-        def _ls_detrend(traj):
-            if _traj_xvar < 1e-12:
-                return traj - traj.mean()
-            slope = np.sum(_traj_xm * (traj - traj.mean())) / _traj_xvar
-            return traj - (traj.mean() + slope * _traj_xm)
-
-        mood_vals = df['Mood_Score'].values
-        ct_detrended = _ls_detrend(mood_vals[-TRAJ_WINDOW:])
-        for j, pos in enumerate(hist_pos):
-            if pos >= TRAJ_WINDOW:
-                ht = _ls_detrend(mood_vals[pos - TRAJ_WINDOW:pos])
-                traj_sim[j] = (cosine_similarity(ct_detrended, ht) + 1) / 2
-
-    # ── Part 3: Exponential recency decay ───────────────────────────────
-    days_since = (latest['DATE'] - historical['DATE']).dt.days.values.astype(float)
-    recency_norm = np.exp(-np.log(2) * days_since / 365.0)
-
-    # ── Combined ────────────────────────────────────────────────────────
-    w_state = SIMILAR_W_MAHA
-    w_traj  = SIMILAR_W_TRAJ
-    w_recv  = float(recency_weight)
-    w_total = max(w_state + w_traj + w_recv, 1e-9)
-    combined = (w_state * maha_sim + w_traj * traj_sim + w_recv * recency_norm) / w_total
-
-    # ── Greedy selection with a minimum separation ──────────────────────
-    order = np.argsort(-combined)
-    chosen: list[int] = []
-    chosen_pos: list[int] = []
-    for j in order:
-        pos = int(hist_pos[j])
-        if all(abs(pos - p) >= min_separation for p in chosen_pos):
-            chosen.append(int(j))
-            chosen_pos.append(pos)
-        if len(chosen) >= top_n:
-            break
-
-    nifty_vals = df['NIFTY'].values
-    hist_rows = historical.iloc[chosen]
-    results = []
-    for rank, (j, pos) in enumerate(zip(chosen, chosen_pos)):
-        row = hist_rows.iloc[rank]
-        nifty_at = row['NIFTY'] if 'NIFTY' in row and row['NIFTY'] > 0 else None
-
-        fwd_returns = {}
-        for horizon in (5, 20, 60, 90):
-            fwd_idx = pos + horizon
-            if fwd_idx < len(nifty_vals) and nifty_at and nifty_at > 0:
-                fwd_returns[horizon] = (nifty_vals[fwd_idx] / nifty_at - 1) * 100
-            else:
-                fwd_returns[horizon] = None
-
-        results.append({
-            'date': row['DATE'].strftime('%Y-%m-%d'),
-            'similarity': float(combined[j]),
-            'mood_score': row['Mood_Score'],
-            'mood': row['Mood'],
-            'mood_volatility': row['Mood_Volatility'],
-            'nifty': nifty_at or 0,
-            'fwd_5d':  fwd_returns.get(5),
-            'fwd_20d': fwd_returns.get(20),
-            'fwd_60d': fwd_returns.get(60),
-            'fwd_90d': fwd_returns.get(90),
-            'separation_days': min_separation,
-        })
-
-    return results
-
-
-# ══════════════════════════════════════════════════════════════════════════════
 # APPLICATION ENTRYPOINT
 # ══════════════════════════════════════════════════════════════════════════════
 
@@ -1897,7 +1677,7 @@ def _clear_engine_caches() -> None:
     the data this app owns.
     """
     for fn in (load_data, calculate_anchor_correlations, calculate_historical_mood,
-               calculate_wavetrend, calculate_anumaan, find_similar_periods):
+               calculate_wavetrend, calculate_anumaan):
         try:
             fn.clear()
         except Exception:  # pragma: no cover — older Streamlit without .clear()
@@ -2223,12 +2003,6 @@ def main():
     if _warm:
         notices.append({"kind": "info", "title": "Warm-up rows present", "body": _warm})
 
-    # Analogs needs the matched episodes; nothing else does since the
-    # conviction chain was removed from the interface.
-    try:
-        _periods = find_similar_periods(mood_df)
-    except Exception:                    # engine unavailable — a gate, not a crash
-        _periods = []
     # ─── Page shell ────────────────────────────────────────────────────────
     def _shell() -> None:
         """The page chrome, identical on every page.
@@ -2284,8 +2058,7 @@ def main():
 
     def _page_analogs() -> None:
         _shell()
-        _safe("Analogs", lambda: render_analogs(
-            mood_df, periods=_periods, backtest_horizon=BACKTEST_HORIZON))
+        _safe("Analogs", lambda: render_analogs(mood_df))
         _render_footer()
 
     def _page_drivers() -> None:

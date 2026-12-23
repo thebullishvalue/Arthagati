@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.15.0] — 2026-12-23 — *The record, not the matches*
+v2.14.0 is not on main: it is the research branch `research/v2.14.0` (the PE-break splice of Study B).
+
+### Changed
+- **Analogs is rebuilt around the Mood Score's bands.** The page used to show the ten past days nearest
+  today, by Mahalanobis distance over five engine features blended with 20-day path shape and recency, and the
+  median NIFTY return after them. Rebuilt on every trading day from 2009-11-13 to 2026-12-03 from what was
+  known on that day (reference sheet, Measured profile), the matches' forecast ranked what followed at IC
+  −0.047 (+20D), −0.042 (+60D) and −0.056 (+90D); ten random past dates scored −0.011, −0.028 and −0.050, and
+  the Mood Score alone +0.122, +0.177 and +0.192. When the matches showed 90% or more positive, NIFTY rose 55%
+  of the time over 20 days; under 30%, 77%. Nine feature sets at 10, 30 and 100 matches did no better: the
+  matcher diluted the one feature that carries information with four that carry none.
+- **What the page claims now is the order of the bands, tested out of sample.** Every past day is sorted into
+  the side of the fixed bands it was read in (Bearish ≤ −20 < Neutral < +20 ≤ Bullish, the Very bands counted
+  with their side), and the page reports what NIFTY did next, by band, against all days over the same
+  history. Read as a level ("days like today returned +X%"), precedent lost to the plain historical average
+  in every form tried — the bands' own averages, terciles and quintiles of the score, terciles of PE, the 100
+  nearest days — at all four horizons, because the market's level moves with the era: every band returned
+  less in the 2021–2026 holdout than before it, Bullish included. The order held. Bullish minus Bearish, mean
+  forward return, before the holdout and on it: +2.3 / +2.4 pts at +20D, +7.0 / +8.4 at +60D, +15.1 / +13.9
+  at +125D, +28.3 / +20.4 at +250D; one-sided p 0.005 against 200 circularly shifted copies of the bands.
+  Bearish < Neutral < Bullish held in the outcomes known at 16 of 16 year-ends from 2010 at +60D and longer.
+- The verdict is computed live on whatever predictor set produced the score, with Validation's holdout and
+  its floor of ten independent windows: on this sheet Measured, Rates & Liquidity and Broad hold the order;
+  Valuation & Volatility, Breadth Only, Legacy and Classic do not; Minimal reads no Bearish day in the holdout,
+  so the page says there is too little to test.
+- **The page follows the reading order.** Trust: the order chart (before the holdout, on it, the all-days
+  level as a tick), the verdict, the spreads and their significance. Anchor: today's band and its gap to all
+  days at each horizon. Events: the past episodes of today's band, newest first, each with its span, its
+  Mood at entry and furthest, NIFTY across it, what followed it, and the weight it carries in the band's base
+  rate — one 2021–2024 stretch is 49% of all Bullish days, and the page says so. Detail: NIFTY with the band
+  tape beneath it, and the full band × horizon table, split at the holdout.
+- An episode is a stretch in one band; a break of under 20 sessions continues it, and a stretch of under 5
+  days is a crossing of the band edge, counted in the base rate but not as an episode.
+- The landing page's Precedent card describes the new page.
+
+### Added
+- `precedent.py`, beside `validation.py`: the band order's measurement, nothing fitted, built in ~0.05 s.
+- `fmt.pts` for differences in percentage points.
+
+### Removed
+- `find_similar_periods`, `_ledoit_wolf_shrinkage`, `mahalanobis_distance_batch`, `cosine_similarity`, the
+  `SIMILAR_*`, `TRAJ_WINDOW` and `BACKTEST_HORIZON` constants, `MIN_PRECEDENT_N`, and the unused
+  `ui/tabs/tab_similar_periods.py`.
+
+---
+
 ## [v2.13.14] — 2026-12-16 — *Whole words on a button*
 ### Fixed
 - **A button keeps its words whole.** A button's label broke anywhere once its column was narrower than one of

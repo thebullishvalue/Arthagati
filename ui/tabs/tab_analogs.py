@@ -1,17 +1,23 @@
 """
-Arthagati — Analogs: what happened last time the state looked like this.
+Arthagati — Analogs: what followed days read like today, and whether the order held.
 
-Mahalanobis distance over the state the engine measures, plus trajectory shape,
-under a minimum-separation window so the returned analogs are distinct episodes
-rather than adjacent days of one episode. The output is an empirical base rate
-that does not depend on the engine being right — it is the one read on the app
-that is independent of the pipeline.
+Every past day is sorted into the side of the Mood Score's fixed bands it was read in ON THAT DAY — Bearish
+(≤ −20), Neutral, Bullish (≥ +20) — and the page reports what NIFTY did next, by band. The bands' labels
+claim an order; the page tests it before the holdout and on it, the way Validation tests the score's rank.
+See precedent.py for the measurement and for the nearest-neighbour matcher this replaced, which ranked the
+returns that followed it worse than ten random past dates.
+
+What the page can and cannot say. The ORDER of the bands held out of sample on the reference sheet. The
+LEVEL did not: in every form tried, a band's average used as a forecast lost to the plain historical average,
+because the market's return level moves with the era. So every band figure here sits beside the all-days figure
+over the same history, and the headline is the gap between them, not the band's own return.
 
 Reading order:
 
-  1 ANCHOR   what is the base rate?        Forward-Return Base Rate
-  2 STATE    which episodes produced it?   Matched Episodes
-  3 DETAIL   does it hold on everything?   Full-Sample Backtest
+  1 TRUST    has the order held?          Band Order, Out of Sample
+  2 ANCHOR   what followed this band?     Today's Band
+  3 EVENTS   which episodes made it?      Past Episodes
+  4 DETAIL   where did the bands fall?    Band History
 """
 
 from __future__ import annotations
@@ -22,10 +28,13 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from plotly.subplots import make_subplots
 
+import precedent as prec
+import validation as val
+from config import MOOD_BAND_INNER, MOOD_BAND_OUTER
 from ui import format as fmt
 from ui.components import (
-    MIN_PRECEDENT_N,
     render_chart_panel,
     render_empty_state,
     render_interpretation_card,
@@ -36,310 +45,426 @@ from ui.components import (
 )
 from ui.theme import chart_color, chart_layout, chart_rgba, grid_rgba, style_axes
 
-#: Analog cards rendered. The base rate is computed over EVERY returned
-#: episode, not just these — see the section description.
-MAX_ANALOG_CARDS = 10
+#: Episode cards rendered, newest first. Every episode counts in the base rate.
+MAX_EPISODE_CARDS = 12
 
-_HORIZONS = ((5, "fwd_5d"), (20, "fwd_20d"), (60, "fwd_60d"), (90, "fwd_90d"))
+#: Band → (chart colour, card tier, chip tone, bar fill). Bullish is emerald and Bearish rose, as on every page.
+_BAND_STYLE = {
+    "Bearish": ("rose", "tier-caution", "danger", "fill-caution"),
+    "Neutral": ("slate", "tier-hold", "neutral", "fill-hold"),
+    "Bullish": ("emerald", "tier-buy", "success", "fill-buy"),
+}
+_TONE = {"Bearish": "danger", "Neutral": "neutral", "Bullish": "success"}
 
 
-def _classify(mood: float) -> tuple[str, str, str, str]:
-    """Map the mood at T to (tier class, chip tone, label, bar fill class).
+def _verdict_tone(v: str) -> str:
+    return {prec.VERDICT_HELD: "success", prec.VERDICT_NOT_HELD: "danger",
+            prec.VERDICT_INSUFFICIENT: "warning"}.get(v, "neutral")
 
-    Describes WHERE valuation sat, not what happened next; the forward tiles
-    carry the realised outcome.
+
+@st.cache_data(max_entries=3, show_spinner=False)
+def _run_precedent(mood_df: pd.DataFrame) -> dict:
+    return prec.build(mood_df).to_dict()
+
+
+def _row(r: dict, split: str, band: str, h: int) -> dict:
+    return next((x for x in r["rows"] if x["split"] == split and x["band"] == band and x["horizon"] == h), {})
+
+
+def _ref_horizon(r: dict) -> int:
+    """The horizon the copy quotes: 60 sessions where the holdout validates it, else the longest it does."""
+    v = r["validated_horizons"] or r["horizons"]
+    return 60 if 60 in v else max(v)
+
+
+def _day(s: str) -> str:
+    return fmt.when(pd.Timestamp(s)) if s else fmt.DASH
+
+
+# ── 1 · TRUST ────────────────────────────────────────────────────────────────
+def _order_chart(r: dict) -> go.Figure:
+    """Mean forward return by band, before the holdout (top) and on it (beneath), with the all-days level as a tick.
+
+    The two rows share a y-axis on purpose: the reader should SEE that the holdout's bars sit lower than the
+    development bars in every band, and that their order did not change. That is the page's whole claim.
+    Stacked rather than side by side so a phone gets two full-width rows instead of two slivers.
     """
-    if mood >= 45:
-        return "tier-strong-buy", "success", "Deep Value", "fill-strong-buy"
-    if mood >= 20:
-        return "tier-buy", "success", "Cheap", "fill-buy"
-    if mood <= -45:
-        return "tier-caution", "danger", "Very Rich", "fill-caution"
-    if mood <= -20:
-        return "tier-caution", "danger", "Rich", "fill-caution"
-    return "tier-hold", "neutral", "Fair", "fill-hold"
+    hs = r["horizons"]
+    desc = set(r["descriptive_horizons"])
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, shared_yaxes="all", vertical_spacing=0.12,
+                        subplot_titles=(f"Before the holdout · to {_day(r['holdout_start'])}",
+                                        f"Holdout · from {_day(r['holdout_start'])}"))
+    x = [f"+{h}D" + (" *" if h in desc else "") for h in hs]
+    for row, split in ((1, "Development"), (2, "Holdout")):
+        for band in prec.BANDS:
+            colour = _BAND_STYLE[band][0]
+            cells = [_row(r, split, band, h) for h in hs]
+            y = [c.get("mean") for c in cells]
+            dim = [split == "Holdout" and h in desc for h in hs]
+            fig.add_trace(go.Bar(
+                x=x, y=[np.nan if v is None else v for v in y], name=band, legendgroup=band,
+                showlegend=(row == 1),
+                marker=dict(color=[chart_rgba(colour, 0.32 if d else 0.88) for d in dim], line=dict(width=0)),
+                customdata=[[band, c.get("days", 0), c.get("windows", 0), c.get("episodes") or 0] for c in cells],
+                hovertemplate="%{customdata[0]} · %{x}: %{y:+.1f}%<br>%{customdata[1]:,} days · "
+                              "%{customdata[2]} windows · %{customdata[3]} episodes<extra></extra>",
+            ), row=row, col=1)
+        alld = [_row(r, split, "All days", h).get("mean") for h in hs]
+        fig.add_trace(go.Scatter(
+            x=x, y=[np.nan if v is None else v for v in alld], mode="markers", name="All days",
+            legendgroup="all", showlegend=(row == 1),
+            marker=dict(symbol="line-ew", size=30, line=dict(width=2, color=chart_color("accent"))),
+            hovertemplate="All days · %{x}: %{y:+.1f}%<extra></extra>",
+        ), row=row, col=1)
+        fig.add_hline(y=0, line_color=grid_rgba(0.11), line_width=1, row=row, col=1)
+    fig.update_layout(**chart_layout(height=520, show_legend=True))
+    fig.update_layout(barmode="group", bargap=0.42, bargroupgap=0.08, hovermode="closest")
+    style_axes(fig, y_title="Mean return (%)", row=1, col=1)
+    style_axes(fig, y_title="Mean return (%)", row=2, col=1)
+    for a in fig.layout.annotations:          # the two row titles, in the axis face, flush left
+        a.font = dict(size=10, family="JetBrains Mono, monospace", color=chart_color("slate"))
+        a.x, a.xanchor = 0.0, "left"
+    return fig
 
 
-def _fwd_tile(horizon: int, val: float | None) -> str:
-    if val is None:
-        return (f'<div class="analog-fwd-tile neutral">'
-                f'<span class="analog-fwd-label">+{horizon}D</span>'
-                f'<span class="analog-fwd-value">—</span></div>')
-    cls = "pos" if val > 0 else "neg" if val < 0 else "flat"
-    return (f'<div class="analog-fwd-tile {cls}">'
-            f'<span class="analog-fwd-label">+{horizon}D</span>'
-            f'<span class="analog-fwd-value">{fmt.pct(val, 1)}</span></div>')
+def _render_trust(r: dict) -> None:
+    verdict = r["verdict"]
+    ref = _ref_horizon(r)
+    render_section_header(
+        "Band Order, Out of Sample",
+        "Every past day sorted into the band the engine read that day. The labels claim an order: Bullish days "
+        "should be followed by better NIFTY returns than Bearish ones. Tested before the holdout and on it, "
+        "against the same bands shifted in time.",
+        icon="shield",
+        accent="emerald",
+    )
+    cards = [{"label": "Verdict", "value": verdict, "subtext": "on validated horizons",
+              "color_class": _verdict_tone(verdict), "icon": "check-circle"}]
+    for h in r["validated_horizons"]:
+        s_h, s_d = r["spread"]["Holdout"].get(str(h)), r["spread"]["Development"].get(str(h))
+        cards.append({
+            "label": f"+{h}D spread · holdout", "value": fmt.pts(s_h),
+            "subtext": f"Bullish − Bearish · before {fmt.pts(s_d)}",
+            "color_class": "neutral" if s_h is None else ("success" if s_h > 0 else "danger"),
+            "icon": "bar-chart",
+        })
+    p = r["p_value"]
+    cards.append({"label": "Significance", "value": f"p {fmt.pvalue(p)}",
+                  "subtext": f"one-sided · {r['n_permutations']} shifted band series",
+                  "color_class": "neutral" if not np.isfinite(p) else
+                  ("success" if p <= val.GATE_MAX_P_VALUE else "danger"),
+                  "icon": "shield"})
+    render_kpi_strip(cards, max_cols=6, key="an-trust")
+
+    render_chart_panel(
+        _order_chart(r), key="an-order",
+        context=f"Mean forward return by band · holdout from {_day(r['holdout_start'])}",
+        chip=(verdict.upper(), _verdict_tone(verdict)),
+        footer="Bars: mean NIFTY return over the next N sessions after the days in each band. The tick is all "
+               "days over the same period. Asterisk, and dimmed in the holdout: a horizon the holdout holds too "
+               "few independent windows to test.",
+    )
+
+    dev_b = {b: _row(r, "Development", b, ref).get("mean") for b in prec.BANDS}
+    hold_b = {b: _row(r, "Holdout", b, ref).get("mean") for b in prec.BANDS}
+    all_lower = all(dev_b[b] is not None and hold_b[b] is not None and hold_b[b] < dev_b[b] for b in prec.BANDS)
+    if verdict == prec.VERDICT_HELD:
+        title = "The order held — the level did not" if all_lower else "The order held"
+        body = (
+            f"Days read <strong>Bullish</strong> were followed by better NIFTY returns than days read "
+            f"<strong>Bearish</strong>, before the holdout and on it: "
+            f"<strong>{fmt.pts(r['spread']['Development'].get(str(ref)))}</strong> and "
+            f"<strong>{fmt.pts(r['spread']['Holdout'].get(str(ref)))}</strong> over +{ref}D, at "
+            f"<strong>p {fmt.pvalue(r['p_value'])}</strong> against {r['n_permutations']} shifted copies of "
+            "the same bands. That order is the claim this page can support."
+            "<br><br><strong>What it is not.</strong> A band's average is the past's, not a forecast of the next "
+            "few months. "
+            + (f"Every band returned less in the holdout than before it — Bullish "
+               f"{fmt.pct(dev_b['Bullish'])} before, {fmt.pct(hold_b['Bullish'])} on it, at +{ref}D — because "
+               "the whole market did. " if all_lower else "")
+            + "Read each band against the all-days tick beside it, which moved with it."
+        )
+    elif verdict == prec.VERDICT_INSUFFICIENT:
+        title = "Not enough precedent to test"
+        body = (
+            f"The holdout needs at least {prec.MIN_BAND_DAYS} Bearish and {prec.MIN_BAND_DAYS} Bullish days "
+            "with a known outcome at every horizon it can support, and at least one horizon with "
+            f"{val.MIN_INDEPENDENT_WINDOWS:.0f} independent windows. This series does not have them, so no "
+            "verdict is issued rather than a guess. The base rates below are history, not a tested ranking."
+        )
+    else:
+        title = "No demonstrable order"
+        body = (
+            "On this predictor set the bands' order either reverses, before the holdout or on it, or is not "
+            f"distinguishable from shifted copies of the same bands (p {fmt.pvalue(r['p_value'])}). Read the "
+            "base rates below as history, not as a ranking of today against the days around it. Validation "
+            "measures the score itself; Drivers shows what the set is made of."
+        )
+    render_interpretation_card(title, body, color=_verdict_tone(verdict))
+
+    validated = ", ".join(f"+{h}D" for h in r["validated_horizons"]) or "none"
+    descriptive = ", ".join(f"+{h}D" for h in r["descriptive_horizons"])
+    thin = [b for b in ("Bearish", "Bullish") if r["episode_counts"][b]["Holdout"] < prec.MIN_EPISODES]
+    render_note(
+        f"The verdict is computed on <strong>{validated}</strong>, the horizons a "
+        f"{r['n_holdout']:,}-row holdout can support."
+        + (f" <strong>{descriptive}</strong> is shown but not tested." if descriptive else "")
+        + " One-sided: the labels claim Bullish ahead of Bearish, so only a spread in that direction counts."
+        + (" In the holdout " + " and ".join(
+              f"the {b} side holds <strong>{r['episode_counts'][b]['Holdout']}</strong> "
+              f"episode{'s' if r['episode_counts'][b]['Holdout'] != 1 else ''}" for b in thin)
+           + ": the shifted-band test allows for how long bands last, but a side this short is a few events."
+           if thin else "")
+        + f" Very Bullish (≥ +{MOOD_BAND_OUTER}) and Very Bearish (≤ −{MOOD_BAND_OUTER}) days count with their "
+          "side: the outer bands hold too few episodes to measure on their own.")
 
 
-def _analog_card_html(period: dict) -> str:
-    """One analog episode, as markup.
+# ── 2 · ANCHOR ───────────────────────────────────────────────────────────────
+def _render_anchor(r: dict) -> None:
+    t = r["today"]
+    band = t["band"]
+    render_section_header(
+        "Today's Band",
+        f"Every past day read {band}, against all past days over the same history. The record above is why "
+        "the gap between them can be read; the level of either moves with the era.",
+        icon="target",
+    )
+    cards = [{"label": "Band today", "value": band,
+              "subtext": f"Mood {fmt.num(t['mood'], 1, signed=True)} · since {_day(t['since'])} · "
+                         f"{t['days']:,} sessions",
+              "color_class": _TONE[band], "icon": "compass",
+              "tooltip": f"Bands are fixed: Bullish at +{MOOD_BAND_INNER} and above, Bearish at "
+                         f"−{MOOD_BAND_INNER} and below. A break of under {prec.EPISODE_GAP} sessions does not "
+                         "end the stretch."}]
+    for h in r["horizons"]:
+        b_, a_ = _row(r, "All", band, h), _row(r, "All", "All days", h)
+        bm, am = b_.get("mean"), a_.get("mean")
+        gap = (bm - am) if bm is not None and am is not None else None
+        thin = b_.get("windows", 0) < val.MIN_INDEPENDENT_WINDOWS
+        cards.append({
+            "label": f"+{h}D · vs all days" + (" *" if thin else ""),
+            "value": fmt.pts(gap),
+            "subtext": f"{fmt.pct(bm)} vs {fmt.pct(am)} · {fmt.num(b_.get('up'), 0)}% up",
+            "color_class": "neutral" if gap is None else ("success" if gap > 0 else "danger"),
+            "icon": "trending-up" if (gap or 0) >= 0 else "trending-down",
+            "tooltip": f"{b_.get('days', 0):,} {band} days in {b_.get('episodes') or 0} episodes, "
+                       f"{b_.get('windows', 0)} non-overlapping {h}-session windows."
+                       + (" Fewer than 10: described, not tested." if thin else ""),
+        })
+    render_kpi_strip(cards, max_cols=5, key="an-today")
 
-    Returned rather than rendered so the whole set composes into ONE grid: two
-    Streamlit columns of alternating cards only line up while every card is
-    exactly as tall as its partner, and one wrapped date or one missing forward
-    tile ends that.
+    ref = _ref_horizon(r)
+    b_, a_ = _row(r, "All", band, ref), _row(r, "All", "All days", ref)
+    d_, h_ = _row(r, "Development", band, ref), _row(r, "Holdout", band, ref)
+    da, ha = _row(r, "Development", "All days", ref), _row(r, "Holdout", "All days", ref)
+    gap = (b_["mean"] - a_["mean"]) if b_.get("mean") is not None and a_.get("mean") is not None else None
+    where = ("ahead of the average day" if gap is not None and gap > 0.5 else
+             "behind the average day" if gap is not None and gap < -0.5 else "near the average day")
+    held = r["verdict"] == prec.VERDICT_HELD
+    body = (
+        f"Across <strong>{b_.get('days', 0):,}</strong> {band} days in <strong>{b_.get('episodes') or 0}"
+        f"</strong> episodes, NIFTY returned <strong>{fmt.pct(b_.get('mean'))}</strong> over the next {ref} sessions on "
+        f"average, against <strong>{fmt.pct(a_.get('mean'))}</strong> for all days; "
+        f"{fmt.num(b_.get('up'), 0)}% of them were up, against {fmt.num(a_.get('up'), 0)}%. The deepest fall "
+        f"inside the window averaged {fmt.pct(b_.get('worst_fall'))}, against {fmt.pct(a_.get('worst_fall'))}."
+    )
+    if d_.get("mean") is not None and h_.get("mean") is not None:
+        body += (f"<br><br>Before the holdout {band} days returned {fmt.pct(d_['mean'])} against "
+                 f"{fmt.pct(da.get('mean'))} for all days; on it, {fmt.pct(h_['mean'])} against "
+                 f"{fmt.pct(ha.get('mean'))}. ")
+        body += ("The gap is what carried across; the level is the era's." if held else
+                 "The record above did not confirm the bands' order, so the gap is history, not a ranking.")
+    if t["episodes"] < prec.MIN_EPISODES:
+        body += (f"<br><br>Only <strong>{t['episodes']}</strong> completed {band} episodes before this one: a "
+                 "handful of events, not a rate.")
+    render_interpretation_card(f"{band} — {where}", body,
+                               color=_TONE[band] if held else "warning")
 
-    NOTE on layout: the f-string below has NO blank lines and starts at column
-    0. Both rules are load-bearing — Streamlit feeds the string to a CommonMark
-    parser, a blank line inside an HTML block CLOSES it, and the opening tag
-    needs at most three spaces of indent to be recognised as an HTML block at
-    all. If you reformat this, keep the first line flush-left.
+
+# ── 3 · EVENTS ───────────────────────────────────────────────────────────────
+def _fwd_tile(h: int, val_: float | None) -> str:
+    if val_ is None:
+        return (f'<div class="analog-fwd-tile neutral"><span class="analog-fwd-label">+{h}D</span>'
+                f'<span class="analog-fwd-value">{fmt.DASH}</span></div>')
+    cls = "pos" if val_ > 0 else "neg" if val_ < 0 else "flat"
+    return (f'<div class="analog-fwd-tile {cls}"><span class="analog-fwd-label">+{h}D</span>'
+            f'<span class="analog-fwd-value">{fmt.pct(val_, 1)}</span></div>')
+
+
+def _episode_card_html(ep: dict, horizons: list) -> str:
+    """One episode, as markup, so the set composes into ONE grid (see the note in theme.css).
+
+    NOTE on layout: the f-string below has NO blank lines and starts at column 0. Both are load-bearing —
+    Streamlit feeds the string to a CommonMark parser, a blank line inside an HTML block CLOSES it, and the
+    opening tag needs at most three spaces of indent to be recognised as an HTML block at all.
     """
-    mood = float(period["mood_score"])
-    sim = float(period["similarity"]) * 100.0
-    tier, tone, label, fill = _classify(mood)
-    tiles = "".join(_fwd_tile(h, period.get(k)) for h, k in _HORIZONS)
-    # The track count comes from the horizon list, not from the stylesheet.
-    # `.analog-fwd-grid` deliberately declares no `grid-template-columns` —
-    # a grid with none defaults to ONE column, which stacked the four tiles
-    # vertically and turned a compact four-across strip into four full-width
-    # rows. Deriving it here means adding or removing a horizon reflows the
-    # tiles instead of silently leaving a track empty or a tile orphaned.
-    grid_style = f"grid-template-columns:repeat({max(1, len(_HORIZONS))},1fr);"
-    mood_cls = "pos" if mood > 0 else "neg" if mood < 0 else ""
+    _, tier, tone, fill = _BAND_STYLE[ep["band"]]
+    tiles = "".join(_fwd_tile(h, ep["fwd"][str(h)]["mean"]) for h in horizons)
+    grid_style = f"grid-template-columns:repeat({max(1, len(horizons))},1fr);"
+    eyebrow = "Episode · ongoing" if ep["ongoing"] else {
+        "Holdout": "Episode · holdout", "Development": "Episode · before holdout",
+        "Across": "Episode · across the holdout start"}[ep["split"]]
+    span = f"{_day(ep['start'])} → {'today' if ep['ongoing'] else _day(ep['end'])}"
+    me, mx, nc = ep["mood_entry"], ep["mood_extreme"], ep["nifty_change"]
+    w = float(ep["weight"])
     return f"""\
 <div class="analog-card {tier}">
   <div class="analog-card-head">
     <div class="analog-card-id">
-      <div class="analog-eyebrow">Analog · historical match</div>
-      <div class="analog-symbol">{html_mod.escape(str(period['date']))}</div>
+      <div class="analog-eyebrow">{eyebrow}</div>
+      <div class="analog-symbol">{html_mod.escape(span)}</div>
     </div>
-    <span class="chip chip-{tone}">{label}</span>
+    <span class="chip chip-{tone}">{ep['days']:,} sessions</span>
   </div>
   <div class="analog-stat-row">
     <div class="analog-stat">
-      <span class="analog-stat-label">Similarity</span>
-      <span class="analog-stat-value accent">{sim:.1f}%</span>
+      <span class="analog-stat-label">Mood at entry</span>
+      <span class="analog-stat-value">{fmt.num(me, 1, signed=True)}</span>
     </div>
     <div class="analog-stat">
-      <span class="analog-stat-label">Mood at T</span>
-      <span class="analog-stat-value {mood_cls}">{fmt.num(mood, 1, signed=True)}</span>
+      <span class="analog-stat-label">Furthest</span>
+      <span class="analog-stat-value">{fmt.num(mx, 1, signed=True)}</span>
     </div>
     <div class="analog-stat">
-      <span class="analog-stat-label">NIFTY at T</span>
-      <span class="analog-stat-value">{period['nifty']:,.0f}</span>
+      <span class="analog-stat-label">NIFTY across it</span>
+      <span class="analog-stat-value {fmt.tone_of(nc)}">{fmt.pct(nc, 1)}</span>
     </div>
   </div>
   <div class="analog-fwd-block">
-    <div class="analog-fwd-block-label">Forward NIFTY return</div>
+    <div class="analog-fwd-block-label">Followed by · mean over its days</div>
     <div class="analog-fwd-grid" style="{grid_style}">{tiles}</div>
   </div>
   <div class="analog-card-foot">
-    <span class="analog-foot-label">Similarity</span>
-    <div class="conviction-bar"><div class="conviction-bar-fill {fill}" style="width:{sim:.0f}%;"></div></div>
-    <span class="analog-foot-pct">{sim:.0f}%</span>
+    <span class="analog-foot-label">Weight</span>
+    <div class="conviction-bar"><div class="conviction-bar-fill {fill}" style="width:{min(100.0, w):.0f}%;"></div></div>
+    <span class="analog-foot-pct">{"<1" if 0 < w < 0.5 else f"{w:.0f}"}%</span>
   </div>
 </div>
 """
 
 
-def _distribution(periods: list[dict]) -> pd.DataFrame:
-    """The sample's actual shape, per horizon.
-
-    A median alone hides whether the analogs agree. Worst, best and the hit
-    rate are what tell the reader that a +4% median across ten overlapping
-    windows is a wide, weak distribution rather than a forecast.
-    """
-    rows = []
-    for h, key in _HORIZONS:
-        vals = [p[key] for p in periods if p.get(key) is not None]
-        if not vals:
-            continue
-        arr = np.asarray(vals, dtype=float)
-        rows.append({
-            "Horizon": f"+{h}D",
-            "Median": float(np.median(arr)),
-            "Mean": float(arr.mean()),
-            "Worst": float(arr.min()),
-            "Best": float(arr.max()),
-            "Sigma": float(arr.std()),
-            "Hit rate": float((arr > 0).mean() * 100),
-            "N": int(len(arr)),
-        })
-    return pd.DataFrame(rows)
-
-
-def _backtest(mood_df, horizon: int):
-    """Chronological 70/30 split with a one-horizon embargo.
-
-    The maths is unchanged from the view this replaces: warm-up rows are
-    excluded because they carry borrowed correlation statistics, and the
-    embargo stops the last `horizon` training points drawing their labels from
-    inside the test window. Only the presentation changed — the four
-    coefficients moved out of the legend strings, where they could not be
-    aligned or compared, into a table beside the chart.
-    """
-    from scipy.stats import spearmanr
-
-    n = len(mood_df)
-    if n <= horizon + 10:
-        return None
-    mood = mood_df["Mood_Score"].to_numpy()[: n - horizon]
-    nifty = mood_df["NIFTY"].to_numpy()
-    fwd = (nifty[horizon:] / nifty[: n - horizon] - 1) * 100
-    valid = np.isfinite(mood) & np.isfinite(fwd)
-    if "Is_Warmup" in mood_df.columns:
-        valid &= ~mood_df["Is_Warmup"].to_numpy(dtype=bool)[: n - horizon]
-    m, r = mood[valid], fwd[valid]
-    if len(m) <= 20:
-        return None
-
-    split = int(len(m) * 0.7)
-    train_m, train_r = m[:split], r[:split]
-    test_start = min(split + horizon, len(m))
-    test_m, test_r = m[test_start:], r[test_start:]
-    if len(test_m) < 20:
-        return None
-
-    def _p(a, b):
-        return float(np.corrcoef(a, b)[0, 1]) if len(a) > 2 else float("nan")
-
-    def _s(a, b):
-        if len(a) <= 2:
-            return float("nan")
-        v = spearmanr(a, b)[0]
-        return float(v) if np.isfinite(v) else float("nan")
-
-    stats = pd.DataFrame([
-        {"Split": "Train", "Rows": len(train_m),
-         "Pearson r": _p(train_m, train_r), "Spearman rho": _s(train_m, train_r)},
-        {"Split": "Test", "Rows": len(test_m),
-         "Pearson r": _p(test_m, test_r), "Spearman rho": _s(test_m, test_r)},
-    ])
-
-    fig = go.Figure()
-    fig.add_trace(go.Scattergl(
-        x=train_m, y=train_r, mode="markers", name="Train",
-        marker=dict(size=3.5, color=chart_rgba("slate", 0.35), line=dict(width=0)),
-        # The set is named inside the box: Plotly draws <extra> outside it in the trace's own
-        # colour, which for the pale Train points all but vanished on Paper.
-        hovertemplate="Train · Mood %{x:.1f} → %{y:+.1f}%<extra></extra>"))
-    fig.add_trace(go.Scattergl(
-        x=test_m, y=test_r, mode="markers", name="Test (post-embargo)",
-        marker=dict(size=5, color=chart_rgba("accent", 0.80), symbol="diamond",
-                    line=dict(width=0)),
-        hovertemplate="Test · Mood %{x:.1f} → %{y:+.1f}%<extra></extra>"))
-    if len(train_m) > 10:
-        xs = np.linspace(m.min(), m.max(), 60)
-        z1 = np.polyfit(train_m, train_r, 1)
-        fig.add_trace(go.Scatter(x=xs, y=z1[0] * xs + z1[1], mode="lines",
-                                 name="Linear fit", hoverinfo="skip",
-                                 line=dict(color=chart_color("accent"), width=1.5)))
-        z2 = np.polyfit(train_m, train_r, 2)
-        fig.add_trace(go.Scatter(x=xs, y=z2[0] * xs ** 2 + z2[1] * xs + z2[2],
-                                 mode="lines", name="Quadratic fit", hoverinfo="skip",
-                                 line=dict(color=chart_color("amber"), width=1.2, dash="dot")))
-    fig.add_hline(y=0, line_color=grid_rgba(0.11), line_width=1)
-    fig.add_vline(x=0, line_color=grid_rgba(0.11), line_width=1)
-    fig.update_layout(**chart_layout(height=420, show_legend=True))
-    fig.update_layout(hovermode="closest")
-    style_axes(fig, y_title=f"NIFTY return T+{horizon}d (%)", x_title="Mood Score at T")
-    return fig, stats
-
-
-def render(mood_df, *, periods, backtest_horizon) -> None:
-    if not periods:
-        render_empty_state(
-            "Not enough history to match against",
-            "The matcher needs a full covariance estimate plus the trajectory window "
-            "before it can return distinct episodes. Load a longer series in the "
-            "source sheet.",
-            eyebrow="No analogs",
-        )
-        return
-
-    sep = periods[0].get("separation_days", 0)
-    dist = _distribution(periods)
-
-    # ── 1 · ANCHOR ────────────────────────────────────────────────────────
+def _render_events(r: dict) -> None:
+    band = r["today"]["band"]
+    eps = [e for e in r["episodes"] if e["band"] == band][::-1]
     render_section_header(
-        "Forward-Return Base Rate",
-        f"Across every one of the {len(periods)} separated episodes the matcher "
-        f"returned — not just the cards below. Minimum separation {sep} trading days, "
-        "so each is a distinct event rather than a run of consecutive days.",
-        icon="target",
-    )
-    if not dist.empty:
-        render_kpi_strip([
-            {"label": f"+{h}D median",
-             "value": fmt.pct(row["Median"]),
-             "subtext": f"{row['Hit rate']:.0f}% positive · n={row['N']}",
-             "color_class": "success" if row["Median"] > 0 else "danger",
-             "icon": "trending-up" if row["Median"] > 0 else "trending-down"}
-            for (h, _), (_, row) in zip(_HORIZONS, dist.iterrows())
-        ], max_cols=4, key="kpi-strip")
-        render_table_panel(
-            dist, key="an-distribution", label_col="Horizon",
-            context=f"{len(periods)} separated analogs",
-            sign_color_cols={"Median", "Mean", "Worst", "Best"},
-            col_precision={"Median": 1, "Mean": 1, "Worst": 1, "Best": 1,
-                           "Sigma": 1, "Hit rate": 0, "N": 0},
-            max_height=200,
-        )
-
-    render_interpretation_card(
-        "Context, not probability",
-        f"The matcher returns <strong>{len(periods)}</strong> episodes separated by at "
-        f"least <strong>{sep}</strong> trading days, so each one is a distinct event. "
-        "Even so, the forward windows overlap the rest of the history: a +90D return "
-        "measured from ten different starting points inside one bull market is close "
-        "to one observation, not ten. Read the table as a set of precedents to open "
-        f"and examine, not as a distribution to draw a probability from. Fewer than "
-        f"<strong>{MIN_PRECEDENT_N}</strong> distinct episodes is a handful of coin "
-        "flips, not a base rate.",
-        color="warning",
-    )
-
-    # ── 2 · STATE ─────────────────────────────────────────────────────────
-    render_section_header(
-        "Matched Episodes",
-        f"The {min(MAX_ANALOG_CARDS, len(periods))} closest matches by composite "
-        "similarity, each with the NIFTY return that followed it.",
+        "Past Episodes",
+        f"Each stretch the engine stayed {band}, newest first; a break of under {prec.EPISODE_GAP} sessions "
+        f"counts as the same stretch. What followed is the mean over the stretch's own days. Weight is its "
+        f"share of all {band} days: what it carries in the base rate above.",
         icon="layers",
         accent="emerald",
     )
-    st.markdown(
-        '<div class="analog-grid">'
-        + "".join(_analog_card_html(p) for p in periods[:MAX_ANALOG_CARDS])
-        + "</div>",
-        unsafe_allow_html=True,
-    )
-    render_note("Similarity is Mahalanobis distance (55%), trajectory cosine (35%) "
-                "and recency (10%). Forward returns are NIFTY close-to-close and are "
-                "not adjusted for dividends.")
+    shown = eps[:MAX_EPISODE_CARDS]
+    st.markdown('<div class="analog-grid">' + "".join(_episode_card_html(e, r["horizons"]) for e in shown)
+                + "</div>", unsafe_allow_html=True)
+    heavy = max(eps, key=lambda e: e["weight"]) if eps else None
+    t = r["today"]
+    note = (f"{len(eps)} {band} episode{'s' if len(eps) != 1 else ''} in all"
+            + (f"; the newest {len(shown)} shown" if len(eps) > len(shown) else "") + ".")
+    if not t.get("in_episode", True):
+        note += (f" Today's stretch is {t['days']} session{'s' if t['days'] != 1 else ''} old, under the "
+                 f"{prec.MIN_EPISODE_DAYS} that make an episode: so far it is a crossing of the band edge.")
+    brief = r.get("brief_days", {}).get(band, 0)
+    if brief:
+        note += (f" {brief} {band} day{'s' if brief != 1 else ''} fell in crossings shorter than "
+                 f"{prec.MIN_EPISODE_DAYS} sessions: they count in the base rate, not as episodes.")
+    if heavy is not None and heavy["weight"] >= 25:
+        note += (f" One stretch carries <strong>{heavy['weight']:.0f}%</strong> of all {band} days "
+                 f"({_day(heavy['start'])} → {_day(heavy['end'])}): the base rate leans on it.")
+    note += (" Neighbouring stretches share part of their forward windows. NIFTY returns are close-to-close and "
+             "not adjusted for dividends.")
+    render_note(note)
 
-    # ── 3 · DETAIL ────────────────────────────────────────────────────────
+
+# ── 4 · DETAIL ───────────────────────────────────────────────────────────────
+def _history_chart(mood_df: pd.DataFrame, r: dict) -> go.Figure:
+    """NIFTY across the whole history, with the band the engine read each day as a tape beneath it."""
+    dates = pd.to_datetime(mood_df["DATE"]).reset_index(drop=True)
+    valid = (~mood_df["Is_Warmup"].to_numpy(dtype=bool)) if "Is_Warmup" in mood_df.columns else None
+    b = prec.band_index(mood_df["Mood_Score"].to_numpy(dtype=float), valid)
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.84, 0.16])
+    fig.add_trace(go.Scattergl(x=dates, y=mood_df["NIFTY"], mode="lines", name="NIFTY 50",
+                               line=dict(color=chart_color("accent"), width=1.3),
+                               hovertemplate="NIFTY %{y:,.0f}<extra></extra>"), row=1, col=1)
+    t = dates.astype("int64").to_numpy() / 1e6
+    w = np.r_[np.diff(t), np.median(np.diff(t))] if len(t) > 1 else np.full(len(t), 864e5)
+    names = np.array(["Warm-up"] + list(prec.BANDS))[b + 1]
+    colours = [chart_rgba("slate", 0.10) if k < 0 else chart_rgba(_BAND_STYLE[prec.BANDS[k]][0], 0.85) for k in b]
+    fig.add_trace(go.Bar(x=dates, y=np.ones(len(dates)), width=w, offset=0.0, name="Band",
+                         marker=dict(color=colours, line=dict(width=0)), showlegend=False,
+                         customdata=names, hovertemplate="%{customdata}<extra></extra>"), row=2, col=1)
+    if r.get("holdout_start"):
+        x0 = pd.Timestamp(r["holdout_start"])
+        fig.add_shape(type="line", xref="x", yref="paper", x0=x0, x1=x0, y0=0, y1=1,
+                      line=dict(color=grid_rgba(0.35), width=1, dash="dash"))
+    fig.update_layout(**chart_layout(height=420, show_legend=False))
+    fig.update_layout(barmode="overlay", bargap=0, hovermode="x unified")
+    style_axes(fig, y_title="NIFTY 50", row=1, col=1)
+    fig.update_yaxes(type="log", tickformat=",.0f", row=1, col=1)
+    style_axes(fig, row=2, col=1)
+    fig.update_yaxes(visible=False, range=[0, 1], row=2, col=1)
+    return fig
+
+
+def _detail_table(r: dict) -> pd.DataFrame:
+    out = []
+    for band in list(prec.BANDS) + ["All days"]:
+        for h in r["horizons"]:
+            a, d, ho = _row(r, "All", band, h), _row(r, "Development", band, h), _row(r, "Holdout", band, h)
+            out.append({
+                "Band": band, "Horizon": f"+{h}D", "Days": a.get("days"), "Episodes": a.get("episodes"),
+                "Windows": a.get("windows"), "Mean": a.get("mean"), "Median": a.get("median"),
+                "Up %": a.get("up"), "Worst fall": a.get("worst_fall"), "Fall ≥10%": a.get("fall_share"),
+                "Before holdout": d.get("mean"), "Holdout": ho.get("mean"),
+            })
+    return pd.DataFrame(out)
+
+
+def _render_detail(mood_df: pd.DataFrame, r: dict) -> None:
     render_section_header(
-        "Full-Sample Backtest",
-        "Every observation in the history, split chronologically with a one-horizon "
-        "embargo. This is a shape check on the whole sample, not a significance "
-        "test — Validation carries the held-out measurement.",
+        "Band History",
+        "NIFTY across the whole history with the band the engine read on each day beneath it, and every "
+        "base rate the page is built from. The dashed line is the start of the holdout.",
         icon="chart",
         accent="rose",
     )
-    result = _backtest(mood_df, backtest_horizon)
-    if result is None:
-        render_empty_state(
-            "Not enough post-embargo observations",
-            f"The split needs more than {backtest_horizon + 30} non-warm-up rows, with "
-            "at least 20 remaining in the test half after the embargo.",
-            eyebrow="Backtest unavailable",
-        )
-        return
-    fig, stats = result
+    dates = pd.to_datetime(mood_df["DATE"])
     render_chart_panel(
-        fig, key="an-backtest",
-        units=f"+{backtest_horizon}D forward",
-        context=f"Full history · train 70% · embargo {backtest_horizon}d · test 30%",
-        footer=f"Consecutive days share almost all of their forward window: a "
-               f"{backtest_horizon}-day return overlaps the next {backtest_horizon - 1} "
-               "days'. The effective number of independent observations is far smaller "
-               "than the dot count, so the coefficients look more certain than they are.",
+        _history_chart(mood_df, r), key="an-history",
+        context=f"{fmt.when(dates.iloc[0])} — {fmt.when(dates.iloc[-1])} · log scale",
+        footer="Tape: rose Bearish, grey Neutral, emerald Bullish, faint the warm-up rows the engine does not "
+               "score.",
     )
     render_table_panel(
-        stats, key="an-backtest-stats", label_col="Split",
-        context="Fits are estimated on train only and drawn across the full range",
-        sign_color_cols={"Pearson r", "Spearman rho"},
-        col_precision={"Pearson r": 3, "Spearman rho": 3, "Rows": 0},
-        max_height=140,
+        _detail_table(r), key="an-base-rates", label_col="Band",
+        context="All history; the last two columns split it at the holdout",
+        sign_color_cols={"Mean", "Median", "Worst fall", "Before holdout", "Holdout"},
+        col_precision={"Days": 0, "Episodes": 0, "Windows": 0, "Mean": 1, "Median": 1, "Up %": 0,
+                       "Worst fall": 1, "Fall ≥10%": 0, "Before holdout": 1, "Holdout": 1},
+        max_height=520,
+        footer=f"Mean and median: NIFTY close-to-close over the next N sessions, in percent, not adjusted for "
+               f"dividends. Worst fall: the deepest close inside the window below the day's close, averaged; "
+               f"Fall ≥10%: the share of days that saw one at least {prec.FALL_PCT:.0f}% deep. Windows: "
+               "non-overlapping forward windows among the band's days, the count to hold a rate to.",
     )
+
+
+def render(mood_df: pd.DataFrame) -> None:
+    if mood_df is None or mood_df.empty or not {"Mood_Score", "NIFTY", "DATE"} <= set(mood_df.columns):
+        render_empty_state(
+            "No engine output to read",
+            "The bands are read off the engine's own frame, so there is nothing to sort until a run completes.",
+            eyebrow="No precedent")
+        return
+    r = _run_precedent(mood_df)
+    if not r["today"]:
+        render_empty_state(
+            "Not enough history to sort",
+            "Every row is still in the engine's warm-up, so no day has a band yet. Load a longer series in "
+            "the source sheet.",
+            eyebrow="No precedent")
+        return
+    _render_trust(r)
+    _render_anchor(r)
+    _render_events(r)
+    _render_detail(mood_df, r)

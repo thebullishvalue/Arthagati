@@ -32,7 +32,7 @@ produces five outputs:
 | **Mood Score** | −100 to +100 | Correlation-weighted composite anchored to PE and Earnings Yield |
 | **WaveTrend** | (unbounded) | LazyBear oscillator on Mood Score with WT1/WT2 crossover signals |
 | **Anumaan** | σ | [`anumaan.pine`](https://github.com/thebullishvalue/Indicator) on the Mood Score: a learned 80% cone with touch levels, the surprise against it, trend and risk tapes, and its own calibration record. Drawn under the mood chart |
-| **Similar Periods** | — | Historical analogs matched by Mahalanobis distance + trajectory shape, with forward returns at 5D / 20D / 60D / 90D |
+| **Precedent** | — | What NIFTY did after the days read in each band, against all days over the same history, and whether the band order held out of sample. Shown on the Analogs page |
 | **Predictor Assessment** | — | Transparency into which variables drive the score and which are noise |
 
 ## Quick Start
@@ -65,6 +65,7 @@ streamlit run arthagati.py
 arthagati.py        Streamlit app: ingestion, the engine pipeline, the pages
 config.py           every tunable constant, the predictor profiles and their measurements
 validation.py       the held-out signal validation (holdout, embargo, permutation null)
+precedent.py        what followed each mood band, and whether the band order held out of sample
 core/               the family console (logger_config.py) and Anumaan's engine (anumaan.py)
 ui/                 theme.css + theme.py (the family design system), components, charts,
                     panel, signals, format

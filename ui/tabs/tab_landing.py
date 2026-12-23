@@ -45,11 +45,9 @@ from config import (
     PCT_HALF_LIFE,
     PREDICTOR_PROFILES,
     PROFILE_MEASUREMENT_CONTEXT,
-    SIMILAR_MIN_SEPARATION,
-    SIMILAR_W_MAHA,
-    SIMILAR_W_RECV,
-    SIMILAR_W_TRAJ,
+    MOOD_BAND_INNER,
 )
+from precedent import EPISODE_GAP
 from ui.components import (
     render_header,
     render_kpi_strip,
@@ -97,14 +95,14 @@ _SYSTEM_PANELS = (
       ("Cone", f"{ANUMAAN_COVER:.0f}%, widths learned from misses"),
       ("Risk", "5 / 22 / 252-session variance blend"))),
 
-    ("precedent", "PRECEDENT", "The check · historical analogs",
-     "Finds the days whose market state most resembles the current one by Mahalanobis "
-     "distance and trajectory shape, under a minimum-separation window so each match is "
-     "a distinct episode rather than an adjacent day of the same one. It is the only "
-     "read in the app that does not depend on the engine being right.",
-     ((f"Distance", f"Mahalanobis · {SIMILAR_W_MAHA:.0%}"),
-      ("Shape", f"Trajectory cosine · {SIMILAR_W_TRAJ:.0%}"),
-      ("Separation", f"{SIMILAR_MIN_SEPARATION} trading days minimum"))),
+    ("precedent", "PRECEDENT", "The record · what each band was followed by",
+     "Sorts every past day into the band the score was read in on that day and reports what NIFTY did "
+     "next, by band, beside all days over the same history. The labels claim an order, Bullish ahead of "
+     "Bearish, and the page tests it before the holdout and on it against the same bands shifted in time. "
+     "It reports the order, not a forecast: the level of any band's return moves with the era.",
+     (("Bands", f"±{MOOD_BAND_INNER}, as read on the day"),
+      ("Test", "Holdout · shifted-band null"),
+      ("Episodes", f"Breaks under {EPISODE_GAP} sessions bridged"))),
 )
 
 #: What a completed run puts on the screen. Four static cards, so ONE markdown
@@ -122,10 +120,10 @@ _OUTCOMES = (
      "Holdout Spearman rho against a permutation null, and against the negated PE "
      "ratio: the same claim with no engine at all. The margin between them is a gate, "
      "not a footnote."),
-    ("An independent check",
-     "A forward-return base rate from the most similar historical states, reported "
-     "with its own spread, so a handful of overlapping windows cannot read as "
-     "agreement."),
+    ("A measured precedent",
+     "What NIFTY did after each band, beside all days over the same history, with the "
+     "record of whether the bands' order held out of sample. The order is the claim; "
+     "the level moves with the era, and the page says so."),
     ("The evidence",
      "Every candidate predictor's correlation, entropy and coverage, ranked by the "
      "same quality shape the engine weights with — including the ones it rejected."),

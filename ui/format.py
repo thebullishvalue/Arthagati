@@ -58,6 +58,17 @@ def pct(v, dp: int = 1, signed: bool = True) -> str:
     return _m(f"{float(v):{'+' if signed else ''}.{dp}f}%")
 
 
+def pts(v, dp: int = 1) -> str:
+    """A difference between two percentages, in percentage points (2.31 → +2.3 pts).
+
+    Not a percent: "+2.3%" beside "+5.0% vs +2.7%" would read as a relative
+    change of the 2.7, which is not what a spread between two returns is.
+    """
+    if _isnull(v):
+        return DASH
+    return _m(f"{float(v):+.{dp}f} pts")
+
+
 def ratio_pct(v, dp: int = 1) -> str:
     """A 0–1 fraction rendered as a percentage (0.834 → 83.4%)."""
     if _isnull(v):

@@ -951,9 +951,8 @@ _TABLE_FONTS = ("https://fonts.googleapis.com/css2?"
                 "family=JetBrains+Mono:wght@400;500;600;700&display=swap")
 
 
-#: Minimum DISTINCT analogs before the precedent base rate is treated as
-#: probative. Below this, "% positive" is a handful of coin flips.
-MIN_PRECEDENT_N = 8
+# (``MIN_PRECEDENT_N`` lived here: the old Analogs page's floor on distinct matches. The floor now
+# lives with the measurement, as ``precedent.MIN_EPISODES``.)
 
 
 # (``build_hero_verdict`` and ``render_hero_card`` lived here: a "conviction

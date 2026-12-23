@@ -42,8 +42,8 @@ The [README](../README.md) is the overview; this is the detail.
 │  SIGNAL VALIDATION       │  │   OUTPUT LAYER                     │
 │  (validation.py)         │  │                                    │
 │                          │  │   Mood · Anumaan · WaveTrend       │
-│  25% holdout · 90-day    │──┤   Diagnostics · Similar Periods    │
-│  embargo · permutation   │  │   Backtest · Correlation Analysis  │
+│  25% holdout · 90-day    │──┤   Diagnostics · Precedent          │
+│  embargo · permutation   │  │   (precedent.py) · Correlation     │
 │  null · −PE baseline     │  │   Predictor assessment             │
 └──────────────────────────┘  └────────────────────────────────────┘
 ```
@@ -259,32 +259,55 @@ is not a feature. The measurement apparatus it was built on — holdout,
 embargo, permutation null — survives as `validation.py`, pointed at the
 question the product actually needs answered.
 
-### Similar Periods Engine
+### Precedent (the Analogs page)
 
-Three-part scoring to find historical analogs:
+`precedent.py`, beside `validation.py`, measures the claim the Mood Score's labels make: a day read Bullish is
+followed by better NIFTY returns than a day read Neutral, and a Neutral day by better ones than a Bearish day.
+Nothing is fitted.
 
-| Component | Weight | Method |
-|-----------|--------|--------|
-| **State Match** | 55% | Mahalanobis distance with Ledoit-Wolf OAS shrinkage on 5-feature vector |
-| **Trajectory** | 35% | Cosine similarity on least-squares detrended 20-day mood path |
-| **Recency** | 10% | Exponential decay (365-day half-life) |
+**Bands.** Each scored day goes to the side of the fixed bands it was read in: Bearish (≤ −20), Neutral, or
+Bullish (≥ +20). Very Bullish and Very Bearish count with their side; Very Bearish held 36 days in three
+episodes, all in 2007–08, too few to measure alone. Warm-up rows are left out.
 
-**Minimum separation.** Analogs are selected greedily with a
-`SIMILAR_MIN_SEPARATION` = 20 trading-day gap. Adjacent trading days describe
-near-identical states, so an unconstrained top-10 routinely collapsed onto two
-or three episodes — measured, five of ten inside a 32-row window — while the
-UI quoted a median forward return and a hit rate over those ten rows as though
-they were ten independent observations. The trailing 90 rows are also excluded,
-since they cannot carry a full set of forward returns.
+**Forward windows.** Mean, median and share up of NIFTY's close-to-close return over the next 20, 60, 125 and
+250 sessions (Validation's horizons), the deepest close inside the window, and the share of days that saw a
+fall of 10% or more. Each band is set beside **all days over the same history**: the comparison is with the
+days around it, not with a forecast.
 
-Each match includes forward NIFTY returns at **5D, 20D, 60D, and 90D**.
+**The test.** The holdout is Validation's last 25% of rows. A horizon is tested where the holdout holds at
+least ten non-overlapping windows (20, 60 and 125 sessions on the reference sheet); longer ones are shown and
+marked descriptive. The statistic is the Bullish-minus-Bearish spread over the tested horizons, each scaled by
+its spread of returns; its p-value is one-sided, against 200 circular shifts of the band labels within the
+holdout, each at least max(60, longest horizon) rows, so every shifted series keeps the bands' run lengths.
+The verdict is **Order Held** when the spread is positive before the holdout and on it at every tested horizon
+and p ≤ 0.05; **Insufficient Data** when no horizon can be tested or either side holds fewer than 20 holdout
+days; **No Order** otherwise.
 
-**Backtest scatter.** Mood Score at T vs NIFTY return at T+`BACKTEST_HORIZON`
-(20 days), 70/30 chronological split with a **one-horizon embargo** between
-the halves — without it the last 20 training points draw their labels from
-inside the test window. Consecutive dots share almost all of their forward
-window, so the effective sample is far smaller than the dot count and the
-reported coefficients are more certain-looking than they are; the view says so.
+**Episodes.** A stretch in one band; a break of under 20 sessions continues it, and a stretch of under 5
+days in the band is a crossing of the edge, counted in the base rate but not as an episode. Each episode
+carries its weight: its share of all the band's days.
+
+**Why the order and not the level.** Read as a level — "days like today returned +X%" — precedent lost to
+the plain historical average in a walk-forward test, on squared error and on CRPS, at all four horizons and in
+every form tried: the bands' own averages, terciles and quintiles of the score, terciles of PE raw and
+spliced, the 100 nearest days. The market's level moves with the era: in the 2021–2026 holdout every band
+returned less than before it. The order held (reference sheet, Measured profile):
+
+| Bullish − Bearish | Before the holdout | Holdout |
+|---|---|---|
+| +20D | +2.3 pts | +2.4 pts |
+| +60D | +7.0 pts | +8.4 pts |
+| +125D | +15.1 pts | +13.9 pts |
+| +250D (descriptive) | +28.3 pts | +20.4 pts |
+
+One-sided p 0.005 on the holdout. Bearish < Neutral < Bullish held in the outcomes known at 16 of 16
+year-ends from 2010 at +60D and longer. On other predictor sets the order is weaker before the holdout,
+which is why the page computes its verdict live and never quotes these numbers.
+
+**What it replaced.** Until v2.15.0 the page showed the ten past days nearest today by Mahalanobis distance
+over five engine features, blended with 20-day path shape and recency. Rebuilt day by day from what was known
+on each day, the matches' forecast ranked what followed at IC −0.047 to −0.056; ten random past dates scored
+−0.011 to −0.050, and the Mood Score alone +0.122 to +0.192.
 
 ### Regime Detection
 
@@ -328,14 +351,12 @@ Pure-NumPy functions with single callsites:
 | `kalman_filter_1d` | L5 | Fading-memory filter with burn-in bootstrap |
 | `rolling_hurst` | Diagnostics | DFA-1 with minimum 4-segment guard |
 | `rolling_entropy` | Diagnostics | Market disorder measurement |
-| `_ledoit_wolf_shrinkage` | Similar Periods | Analytical OAS covariance shrinkage |
-| `mahalanobis_distance_batch` | Similar Periods | Shrinkage-regularised state matching |
-| `cosine_similarity` | Similar Periods | Least-squares detrended trajectory matching |
 | `detect_regime_transitions` | Diagnostics | Hurst × Entropy quadrant classification |
 | `_calculate_wavetrend_impl` | WaveTrend | WaveTrend oscillator on Mood Score |
 | `wavetrend_bands` | WaveTrend | Empirically calibrated OB/OS levels |
 | `core.anumaan.run` | Anumaan | anumaan.pine's engine on the Mood Score: risk, learned widths, ladder, tapes |
 | `core.anumaan.record` | Anumaan | The cone's and touch levels' calibration over any span of rows |
+| `precedent.build` | Precedent | What followed each band, the order's holdout test, the episodes |
 
 Plus internal helpers: `_hurst_dfa` (DFA implementation), `sigmoid`
 (overflow-safe normalisation), `rolling_mean_fast` (O(N) cumsum-based),
@@ -408,14 +429,7 @@ The gviz endpoint works without authentication.
 | `ANUMAAN_TOUCH` | 20.0 | Anumaan touch-level probability, percent |
 | `ANUMAAN_ETA` | 0.02 | Anumaan learning speed |
 | `CC_OB_LEVEL_1 / _2` | ±100 / ±80 | Calibrated Conviction reference bands |
-| `SIMILAR_W_MAHA` | 0.55 | Mahalanobis distance weight |
-| `SIMILAR_W_TRAJ` | 0.35 | Trajectory similarity weight |
-| `SIMILAR_W_RECV` | 0.10 | Recency decay weight |
-| `TRAJ_WINDOW` | 20 | Trajectory comparison window |
-| `SIMILAR_ROC_LEN` | 14 | NIFTY rate-of-change period in the analog state vector |
 | `OU_PROJ_DAYS` | 90 | OU forward projection horizon |
-| `BACKTEST_HORIZON` | 20 | Forward-return horizon for the backtest scatter |
-| `SIMILAR_MIN_SEPARATION` | 20 | Minimum trading days between accepted analogs |
 | `HOLDOUT_FRACTION` | 0.25 | Share of history withheld from the calibrator |
 | `GATE_MIN_HOLDOUT_IR` | 0.25 | Minimum holdout effect size to activate |
 | `GATE_MAX_P_VALUE` | 0.05 | Permutation-null threshold |
@@ -510,9 +524,3 @@ fundamentally different from +40 with wide bands.
 If the most recent data point is more than `STALE_DATA_DAYS` (4) calendar
 days old, an amber callout reports the gap. The threshold clears a normal
 weekend without firing.
-
-### Backtest Scatter
-Similar Periods view includes a chronological 70/30 train/test scatter
-of Mood Score at T vs NIFTY return at T+`BACKTEST_HORIZON` (20 days),
-with linear and quadratic fit lines and both Pearson/Spearman correlations
-reported.

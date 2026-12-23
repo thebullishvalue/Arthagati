@@ -23,7 +23,7 @@ from __future__ import annotations
 # IDENTITY — single source of truth for every version string in the repo
 # ══════════════════════════════════════════════════════════════════════════════
 
-VERSION      = "v2.13.14"
+VERSION      = "v2.15.0"
 PRODUCT_NAME = "Arthagati"
 COMPANY      = "@thebullishvalue"
 
@@ -192,23 +192,15 @@ ANUMAAN_TOUCH = 20.0    # touch-level probability within the horizon, percent
 ANUMAAN_ETA   = 0.02    # learning speed of the widths
 
 # ══════════════════════════════════════════════════════════════════════════════
-# SIMILAR PERIODS
+# PRECEDENT (the Analogs page)
 # ══════════════════════════════════════════════════════════════════════════════
-
-SIMILAR_W_MAHA  = 0.55   # Mahalanobis distance weight
-SIMILAR_W_TRAJ  = 0.35   # trajectory cosine-similarity weight
-SIMILAR_W_RECV  = 0.10   # recency decay weight
-TRAJ_WINDOW     = 20     # trajectory comparison window (trading days)
-SIMILAR_ROC_LEN = 14     # NIFTY rate-of-change period in the state vector
-
-# Adjacent trading days are near-identical states. Without a separation
-# constraint the "top 10 analogs" routinely collapse onto two or three
-# episodes, and the median forward return is then quoted as if it came from
-# ten independent observations.
-SIMILAR_MIN_SEPARATION = 20   # trading days between accepted analogs
-SIMILAR_EXCLUDE_TAIL   = 90   # trailing rows excluded (max forward horizon)
-
-BACKTEST_HORIZON = 20    # forward-return horizon for the backtest scatter
+# The page sorts every day into the side of the fixed mood bands above it was
+# read in that day and reports what NIFTY did next, by band. Its constants
+# live beside its measurement in precedent.py, as Validation's live in
+# validation.py. The nearest-neighbour matcher it replaced in v2.15.0
+# (SIMILAR_* weights, TRAJ_WINDOW, the backtest scatter's BACKTEST_HORIZON)
+# ranked the returns after its matches worse than random past dates; the
+# measurement is in precedent.py's module note.
 
 # ══════════════════════════════════════════════════════════════════════════════
 # DISPLAY
