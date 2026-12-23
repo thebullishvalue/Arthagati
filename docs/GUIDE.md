@@ -287,11 +287,13 @@ days; **No Order** otherwise.
 days in the band is a crossing of the edge, counted in the base rate but not as an episode. Each episode
 carries its weight: its share of all the band's days.
 
-**Why the order and not the level.** Read as a level — "days like today returned +X%" — precedent lost to
-the plain historical average in a walk-forward test, on squared error and on CRPS, at all four horizons and in
-every form tried: the bands' own averages, terciles and quintiles of the score, terciles of PE raw and
-spliced, the 100 nearest days. The market's level moves with the era: in the 2021–2026 holdout every band
-returned less than before it. The order held (reference sheet, Measured profile):
+**Why the order and not the level.** Read as a level — "days like today returned +X%" — precedent did not
+beat the plain historical average robustly in a walk-forward test, on squared error and on CRPS. The bands' own
+averages, terciles and quintiles of the score, and terciles of PE raw and spliced lost at all four horizons
+(out-of-sample R² −1.6% to −126%). The 100 nearest days by Mood came closest: behind at +20D, level at +60D and
++125D, and ahead at +250D on the pooled score (R² +2.1%) but in only 10 of 16 years. The market's level moves
+with the era: in the 2021–2026 holdout every band returned less than before it. The order held (reference
+sheet, Measured profile):
 
 | Bullish − Bearish | Before the holdout | Holdout |
 |---|---|---|

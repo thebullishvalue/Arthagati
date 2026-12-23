@@ -8,8 +8,8 @@ See precedent.py for the measurement and for the nearest-neighbour matcher this 
 returns that followed it worse than ten random past dates.
 
 What the page can and cannot say. The ORDER of the bands held out of sample on the reference sheet. The
-LEVEL did not: in every form tried, a band's average used as a forecast lost to the plain historical average,
-because the market's return level moves with the era. So every band figure here sits beside the all-days figure
+LEVEL did not: a band's average used as a forecast lost to the plain historical average at every horizon, and no
+other level forecast tried beat it robustly, because the market's return level moves with the era. So every band figure here sits beside the all-days figure
 over the same history, and the headline is the gap between them, not the band's own return.
 
 Reading order — the house convention (see tab_mood.py):

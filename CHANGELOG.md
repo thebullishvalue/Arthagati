@@ -22,10 +22,11 @@ v2.14.0 is not on main: it is the research branch `research/v2.14.0` (the PE-bre
 - **What the page claims now is the order of the bands, tested out of sample.** Every past day is sorted into
   the side of the fixed bands it was read in (Bearish ≤ −20 < Neutral < +20 ≤ Bullish, the Very bands counted
   with their side), and the page reports what NIFTY did next, by band, against all days over the same
-  history. Read as a level ("days like today returned +X%"), precedent lost to the plain historical average
-  in every form tried — the bands' own averages, terciles and quintiles of the score, terciles of PE, the 100
-  nearest days — at all four horizons, because the market's level moves with the era: every band returned
-  less in the 2021–2026 holdout than before it, Bullish included. The order held. Bullish minus Bearish, mean
+  history. Read as a level ("days like today returned +X%"), precedent did not beat the plain historical
+  average robustly in any form tried: the bands' own averages, terciles and quintiles of the score and
+  terciles of PE lost at all four horizons (out-of-sample R² −1.6% to −126%), and the 100 nearest days, the
+  closest, led only at +250D on the pooled score (R² +2.1%), in 10 of 16 years. The market's level moves with
+  the era: every band returned less in the 2021–2026 holdout than before it, Bullish included. The order held. Bullish minus Bearish, mean
   forward return, before the holdout and on it: +2.3 / +2.4 pts at +20D, +7.0 / +8.4 at +60D, +15.1 / +13.9
   at +125D, +28.3 / +20.4 at +250D; one-sided p 0.005 against 200 circularly shifted copies of the bands.
   Bearish < Neutral < Bullish held in the outcomes known at 16 of 16 year-ends from 2010 at +60D and longer.

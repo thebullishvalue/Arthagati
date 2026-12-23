@@ -22,11 +22,13 @@ The matcher diluted the one feature that carries information with four that carr
 
 Why the order, not the level
 ----------------------------
-Precedent read as a LEVEL ("days like today returned +X%") failed the same walk-forward test in every form
-tried: each band's own average, terciles and quintiles of the score, terciles of PE raw and spliced, the 100
-nearest days. None beat the plain historical average on squared error or on CRPS, at any of the four horizons.
-The market's return level moves with the era: in the 2021-2026 holdout every band returned less than it had
-before, Bullish included. What held is the ORDER (same sheet and profile):
+Precedent read as a LEVEL ("days like today returned +X%") was tested walk-forward against the plain historical
+average known on each day, on squared error and on CRPS, every day from 2009-11-13. Each band's own average,
+terciles and quintiles of the score, and terciles of PE raw and spliced lost at all four horizons (out-of-sample
+R2 -1.6% to -126%). The 100 nearest days by Mood came closest: behind at +20D, level at +60D and +125D, ahead at
++250D on the pooled score (R2 +2.1%) but in only 10 of 16 years (t -0.24). None beat it robustly. The market's
+return level moves with the era: in the 2021-2026 holdout every band returned less than it had before, Bullish
+included. What held is the ORDER (same sheet and profile):
 
     Bullish minus Bearish, mean forward return     before holdout          holdout
       +20D                                           +2.3 pts  p 0.048      +2.4 pts  p 0.100
