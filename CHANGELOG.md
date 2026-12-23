@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.15.3] — 2026-12-24 — *A log scale to read*
+### Fixed
+- **Band History's log scale is labelled to be read.** Plotly put a label on every thousand from 5,000 to
+  10,000, five numbers stacked in an inch of the axis; the scale now names 1, 2, 3 and 5 of each decade,
+  "3,000 · 5,000 · 10,000 · 20,000", in the family's thousands.
+
+---
+
 ## [v2.15.2] — 2026-12-24 — *Hovers in the family's hand*
 ### Fixed
 - **A chart's hover reads as the family writes.** A date in a hover read as Plotly writes it, "Aug 11, 2026";
