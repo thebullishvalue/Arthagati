@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.15.4] — 2026-12-24 — *A bar hovers as itself*
+### Fixed
+- **A bar lying down hovers as itself.** A chart of horizontal bars took the shared x hover, which is headed
+  by the x value: on a bar lying down that is its own length, so a hover read "7.237" over "Agriculture:
+  7.2%". Such a chart now hovers one bar, named. A series named beside its hover reads "Read: −20", as every
+  other line does, not Plotly's "Read : −20". Both rules sit in the shared chart helpers.
+
+---
+
 ## [v2.15.3] — 2026-12-24 — *A log scale to read*
 ### Fixed
 - **Band History's log scale is labelled to be read.** Plotly put a label on every thousand from 5,000 to
