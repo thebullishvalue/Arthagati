@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.19.1] — 2026-12-25 — *Where you left it*
+### Changed
+- **A refresh keeps the chart window**, as it already kept the appearance. It used to come back at the
+  default.
+
+---
+
 ## [v2.19.0] — 2026-12-25 — *The December look*
 ### Changed
 - **Turning an iPad leaves no blank.** A row of figures that did not fit left the page empty beside it. It now

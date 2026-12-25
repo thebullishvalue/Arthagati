@@ -71,7 +71,7 @@ st.set_page_config(
 
 from ui.theme import (
     inject_css,
-    kept_appearance,
+    keep_view, kept_appearance,
     progress_bar,
 )
 from ui.components import (
@@ -2111,6 +2111,7 @@ def main():
     # choice, makes the whole run agree on one value.
     st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
     inject_css(theme=st.session_state["theme"])
+    keep_view("arthagati_window", "tf_selected", [t for t in TIMEFRAMES if t != "1W"], "1Y")
 
     st.session_state.setdefault("analysis_started", False)
     st.session_state.setdefault("active_predictors", None)
