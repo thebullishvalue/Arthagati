@@ -51,6 +51,55 @@ is claimed, and what is shown.
 
 ---
 
+## [v2.15.6] — 2026-12-25 — *The corner, lined up*
+### Fixed
+- **The read card's corner lines up at tablet width.** With the rail open on a tablet, the corner (the record
+  chip, what to do, and why) wrapped under the signal to the left edge, right-aligned inside its own width:
+  the chip sat centred over left-set prose. It now keeps to the right edge, as on a desktop. Desktop and phone
+  are unchanged.
+- **Aarambh joins the family.** The README's family table lists twelve applications, Aarambh among them: fair
+  value for the NIFTY 50 PE, how unusual the gap is, and what that has been worth.
+
+---
+
+## [v2.15.5] — 2026-12-24 — *A bar named by default*
+### Fixed
+- **The shared default hover names a bar lying down.** A horizontal bar with no hover of its own was given the
+  shared default, which formats the y value: on a bar lying down that is its name, so the hover printed "—"
+  where the holding belonged (Samhita's Risk & Return Contribution read "— · −0.10%", fixed there in its own
+  chart). The default now reads the figure from x and names the bar, "GOLDIETF: −0.28", so a chart added later
+  without a hover cannot fall into it. Upright bars and hand-written hovers are unchanged.
+
+---
+
+## [v2.15.4] — 2026-12-24 — *A bar hovers as itself*
+### Fixed
+- **A bar lying down hovers as itself.** A chart of horizontal bars took the shared x hover, which is headed
+  by the x value: on a bar lying down that is its own length, so a hover read "7.237" over "Agriculture:
+  7.2%". Such a chart now hovers one bar, named. A series named beside its hover reads "Read: −20", as every
+  other line does, not Plotly's "Read : −20". Both rules sit in the shared chart helpers.
+
+---
+
+## [v2.15.3] — 2026-12-24 — *A log scale to read*
+### Fixed
+- **Band History's log scale is labelled to be read.** Plotly put a label on every thousand from 5,000 to
+  10,000, five numbers stacked in an inch of the axis; the scale now names 1, 2, 3 and 5 of each decade,
+  "3,000 · 5,000 · 10,000 · 20,000", in the family's thousands.
+
+---
+
+## [v2.15.2] — 2026-12-24 — *Hovers in the family's hand*
+### Fixed
+- **A chart's hover reads as the family writes.** A date in a hover read as Plotly writes it, "Aug 11, 2026";
+  it now reads "11 Aug 2026", "Mar 2026" for a monthly series, with the time for an intraday one, on every
+  chart whose axis does not name its own format. A value that rounds to zero no longer carries a sign: "−0.00"
+  and "+0.0%" read "0.00" and "0.0%", as in the family's tables. A value in the default hover keeps its
+  thousands separator, "13,294.10" as on its axis, not "13294.10". The rules sit in the shared chart helpers,
+  so every chart passes through them; they come from Vaaydo 7.5.1's Health chart.
+
+---
+
 ## [v2.15.1] — 2026-12-24 — *Episodes on lanes*
 ### Changed
 - **Band History draws each band's episodes on a lane of its own, under NIFTY.** It was one tape beneath NIFTY,

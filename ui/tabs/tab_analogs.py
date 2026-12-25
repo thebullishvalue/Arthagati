@@ -450,7 +450,12 @@ def _history_chart(mood_df: pd.DataFrame, r: dict) -> go.Figure:
     fig.update_layout(**chart_layout(height=470, show_legend=False))
     fig.update_layout(barmode="overlay", hovermode="x", bargap=0)
     style_axes(fig, y_title="NIFTY 50", row=1, col=1)
-    fig.update_yaxes(type="log", tickformat=",.0f", row=1, col=1)
+    # Named ticks on the log scale: Plotly's own put every thousand from 5,000 to 10,000 on it, five labels
+    # stacked in an inch. One, two, three and five of each decade read the scale without crowding it.
+    lo, hi = float(np.nanmin(mood_df["NIFTY"])), float(np.nanmax(mood_df["NIFTY"]))
+    ticks = [m * 10 ** k for k in range(0, 8) for m in (1, 2, 3, 5) if lo * 0.9 <= m * 10 ** k <= hi * 1.1]
+    fig.update_yaxes(type="log", tickformat=",.0f", tickvals=ticks or None,
+                     ticktext=[f"{t:,}" for t in ticks] or None, row=1, col=1)
     style_axes(fig, row=2, col=1)
     fig.update_yaxes(type="category", categoryorder="array", categoryarray=list(prec.BANDS), showgrid=False,
                      zeroline=False, row=2, col=1)
