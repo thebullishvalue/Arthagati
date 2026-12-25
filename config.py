@@ -23,7 +23,7 @@ from __future__ import annotations
 # IDENTITY — single source of truth for every version string in the repo
 # ══════════════════════════════════════════════════════════════════════════════
 
-VERSION      = "v2.15.1"
+VERSION      = "v2.16.0"
 PRODUCT_NAME = "Arthagati"
 COMPANY      = "@thebullishvalue"
 
@@ -50,20 +50,19 @@ EXPECTED_COLUMNS: list[str] = [
 # correlation cluster (|rho| >= 0.90) to 24 representatives, then greedy
 # forward selection maximised out-of-sample Spearman rho against forward
 # NIFTY returns on the DEVELOPMENT window only (2006-2021). The holdout
-# (2021-2026) was scored once, at the end.
+# (2021-2026) played no part in the choice.
 #
-#   development rho:  current 12 +0.189  ->  selected 4 +0.334
-#   holdout rho:      current 12 +0.526  ->  selected 4 +0.544  (p = 0.005)
+#   development rho:  previous 12 +0.189  ->  selected 4 +0.334
+#   holdout rho:      previous 12 +0.444  ->  selected 4 +0.538  (Aug 2026)
 #
 # All four are rate and liquidity variables. The breadth family — AD_RATIO,
 # REL_AD_RATIO, REL_BREADTH, BREADTH, COUNT — ranked at the bottom of the
 # univariate screen (rho +0.10 to +0.14 against +0.29 for SPREAD_02Y) and a
-# breadth-only engine scores +0.434 on the holdout against +0.544 here.
+# breadth-only engine scored lowest of every set on the holdout.
 #
-# Honest caveat: the holdout gap between predictor sets is small (+0.53 to
-# +0.55 across every set tested, breadth-only excepted). Most of the dev-set
-# improvement did not transfer. See the ablation note in README — the edge
-# belongs mainly to the PE anchor, not to the predictor mix.
+# Honest caveat: most of the development improvement did not transfer, and no
+# predictor set beats −PE alone on the holdout as last measured (see
+# PREDICTOR_PROFILES). The edge belongs to the PE anchor, not to the mix.
 DEPENDENT_VARS: list[str] = [
     'SPREAD_02Y',        # India 2Y minus US 2Y — cross-market policy spread
     'US_TERM_SPREAD',    # US 10Y - 2Y, derived in load_data()
@@ -71,9 +70,13 @@ DEPENDENT_VARS: list[str] = [
     'US02Y',             # US 2-year yield — global rate anchor
 ]
 
-# Everything eligible, offered in the sidebar multiselect. Columns derived
-# from NIFTY are deliberately absent: selecting them would make the score a
-# function of the price it is meant to be evaluated against.
+# Withheld from selection: columns computed from NIFTY's own price history
+# (moving averages, RSI, returns, ranges) or by comparing the anchor with it.
+# Selecting one would make the score a function of the price it is evaluated
+# against. NIFTY50_PB and NIFTY50_DY stay selectable although price moves them
+# too: like the PE anchor itself, each sets the price against a fundamental the
+# price history does not contain. They are valuation, so they overlap the anchor
+# rather than add to it.
 CIRCULAR_COLUMNS: frozenset[str] = frozenset({
     'GAIN', 'LOSS', 'AVG GAIN', 'AVG LOSS', 'RS', 'RSI',
     'NIFTY MA20', 'STD MA20', 'BOL TEST MA20', '% CHNG',
@@ -98,7 +101,7 @@ PREDICTOR_MIN_UNIQUE   = 10     # distinct values
 NON_PREDICTOR_COLS: frozenset[str] = frozenset({'DATE', 'NIFTY', 'NIFTY50_PE', 'NIFTY50_EY'})
 
 # Columns the engine cannot synthesise a safe fallback for. Absence is a
-# hard data-quality fault, surfaced in the UI rather than papered over.
+# hard fault: parse_sheet() refuses the sheet and names the missing column.
 REQUIRED_COLUMNS: tuple[str, ...] = ('DATE', 'NIFTY', 'NIFTY50_PE')
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -128,7 +131,7 @@ TIMEFRAMES: dict[str, int | None] = {
 CORR_HALF_LIFE   = 504    # ~2 trading years; exponential recency weight for Spearman
 PCT_HALF_LIFE    = 252    # ~1 trading year;  recency weight for adaptive ECDF
 MOOD_SCALE       = 30.0   # maps the normalised signal → mood score
-KALMAN_CI_Z      = 1.96   # Kalman confidence band (≈95%)
+KALMAN_CI_Z      = 1.96   # width of the filter band, in the filter's own standard deviations
 KALMAN_HALF_LIFE = 126    # Kalman fading memory half-life (trading days)
 
 # Mood classification bands — fixed, so "Bullish" means the same thing every
@@ -163,7 +166,6 @@ REGIME_SMOOTH       = 10    # smoothing applied to both axes before classificati
 WT_CHANNEL_LEN  = 10        # Channel length (PineScript: n1)
 WT_AVERAGE_LEN  = 21        # Average length (PineScript: n2)
 WT_SIGNAL_LEN   = 20        # Signal-line length (PineScript: wt2_len)
-WT_SIGNAL_TYPE  = "ALMA"    # Signal-line smoother (PineScript: wt2_type)
 WT_ALMA_OFFSET  = 0.85      # ALMA offset (ta.alma default)
 WT_ALMA_SIGMA   = 6         # ALMA sigma  (ta.alma default)
 
@@ -175,10 +177,8 @@ WT_ALMA_SIGMA   = 6         # ALMA sigma  (ta.alma default)
 # for short series.
 WT_OB_QUANTILE_1 = 0.95     # primary band  = this quantile of |wt1|
 WT_OB_QUANTILE_2 = 0.80     # secondary band
-WT_OB_LEVEL_1   = 60        # fallback overbought primary
-WT_OB_LEVEL_2   = 40        # fallback overbought secondary
-WT_OS_LEVEL_1   = -60       # fallback oversold primary
-WT_OS_LEVEL_2   = -40       # fallback oversold secondary
+WT_OB_LEVEL_1   = 60        # fallback primary level (drawn at ±)
+WT_OB_LEVEL_2   = 40        # fallback secondary level (drawn at ±)
 
 # ══════════════════════════════════════════════════════════════════════════════
 # ANUMAAN  (anumaan.pine v2.8, adapted to the Mood Score — see core/anumaan.py)
@@ -206,7 +206,7 @@ ANUMAAN_ETA   = 0.02    # learning speed of the widths
 # DISPLAY
 # ══════════════════════════════════════════════════════════════════════════════
 
-OU_PROJ_DAYS    = 90     # OU mean-reversion projection horizon (calendar days)
+OU_PROJ_SESSIONS = 60    # longest OU path drawn, in SESSIONS: theta is estimated per session
 STALE_DATA_DAYS = 4      # calendar-day age before the staleness banner fires
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -216,7 +216,9 @@ STALE_DATA_DAYS = 4      # calendar-day age before the staleness banner fires
 # Presets for the sidebar dropdown, each carrying the measurement that
 # justifies it. The numbers below were recorded on the reference sheet
 # (see PROFILE_MEASUREMENT_CONTEXT) — they are a RECORD, not a live claim.
-# The Signal Validation view re-measures whatever set is actually active.
+# In August 2026 the default was level with −PE (+0.538 against +0.532); four
+# months of rows later every set is behind it.
+# The Validation page re-measures whatever set is actually active.
 #
 # `predictors = None` means "every eligible column in the loaded sheet",
 # resolved at runtime. Names absent from a sheet are dropped with a note
@@ -224,20 +226,20 @@ STALE_DATA_DAYS = 4      # calendar-day age before the staleness banner fires
 
 PROFILE_MEASUREMENT_CONTEXT: dict = {
     "sheet":         "NIFTY · reference sheet",
-    "rows":          4985,
-    "span":          "2006-06-08 → 2026-08-18",
-    "holdout":       "2021-08-05 onward (1246 rows)",
-    "validated_on":  "+20D, +60D",
-    "descriptive":   "+125D, +250D — holdout too short to validate at that length",
-    "baseline_rho":  0.5319,   # -PE alone, no engine, same window
-    "measured_date": "2026-08-18",
+    "rows":          5073,
+    "span":          "2006-06-08 → 2026-12-24",
+    "holdout":       "2021-11-11 onward (1268 rows)",
+    "validated_on":  "+20D, +60D, +125D",
+    "descriptive":   "+250D — outside the verdict",
+    "baseline_rho":  0.6042,   # -PE alone, no engine, same days
+    "measured_date": "2026-12-24",
     "permutations":  200,
 }
 
 PREDICTOR_PROFILES: dict[str, dict] = {
     "measured": {
         "label":       "Measured",
-        "blurb":       "Chosen by measurement: greedy forward selection on 2006–2021, holdout scored once. Rate and liquidity variables only.",
+        "blurb":       "Chosen by measurement: greedy forward selection on 2006–2021 alone. Rate and liquidity variables only.",
         "predictors":  [
             "SPREAD_02Y",
             "US_TERM_SPREAD",
@@ -246,11 +248,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            4,
-            "dev_rho":      0.3344,
-            "holdout_rho":  0.5382,
+            "dev_rho":      0.2529,
+            "holdout_rho":  0.4547,
             "p_value":      0.005,
-            "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.419, 60: 0.657, 125: 0.474, 250: 0.64},
+            "verdict":      "Edge Below PE",
+            "per_horizon":  {20: 0.371, 60: 0.545, 125: 0.448, 250: 0.43},
         },
     },
     "rates": {
@@ -268,11 +270,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            8,
-            "dev_rho":      0.2879,
-            "holdout_rho":  0.4915,
+            "dev_rho":      0.2212,
+            "holdout_rho":  0.4080,
             "p_value":      0.005,
-            "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.384, 60: 0.599, 125: 0.482, 250: 0.676},
+            "verdict":      "Edge Below PE",
+            "per_horizon":  {20: 0.338, 60: 0.48, 125: 0.407, 250: 0.344},
         },
     },
     "broad": {
@@ -281,11 +283,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "predictors":  None,  # resolved at runtime: all eligible columns
         "measured": {
             "n":            37,
-            "dev_rho":      0.2383,
-            "holdout_rho":  0.4895,
+            "dev_rho":      0.1712,
+            "holdout_rho":  0.4656,
             "p_value":      0.005,
-            "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.357, 60: 0.622, 125: 0.539, 250: 0.73},
+            "verdict":      "Edge Below PE",
+            "per_horizon":  {20: 0.371, 60: 0.569, 125: 0.457, 250: 0.43},
         },
     },
     "valuation": {
@@ -300,11 +302,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            5,
-            "dev_rho":      0.1823,
-            "holdout_rho":  0.4733,
+            "dev_rho":      0.1068,
+            "holdout_rho":  0.4878,
             "p_value":      0.005,
-            "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.36, 60: 0.587, 125: 0.49, 250: 0.665},
+            "verdict":      "Edge Below PE",
+            "per_horizon":  {20: 0.421, 60: 0.607, 125: 0.434, 250: 0.515},
         },
     },
     "legacy_29": {
@@ -326,11 +328,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            12,
-            "dev_rho":      0.1886,
-            "holdout_rho":  0.444,
+            "dev_rho":      0.1272,
+            "holdout_rho":  0.4828,
             "p_value":      0.005,
-            "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.31, 60: 0.578, 125: 0.536, 250: 0.71},
+            "verdict":      "Edge Below PE",
+            "per_horizon":  {20: 0.39, 60: 0.585, 125: 0.473, 250: 0.519},
         },
     },
     "classic_28": {
@@ -354,11 +356,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            14,
-            "dev_rho":      0.2131,
-            "holdout_rho":  0.4315,
+            "dev_rho":      0.1483,
+            "holdout_rho":  0.4588,
             "p_value":      0.005,
-            "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.297, 60: 0.566, 125: 0.536, 250: 0.663},
+            "verdict":      "Edge Below PE",
+            "per_horizon":  {20: 0.353, 60: 0.556, 125: 0.468, 250: 0.479},
         },
     },
     "minimal": {
@@ -369,11 +371,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            1,
-            "dev_rho":      0.291,
-            "holdout_rho":  0.4177,
+            "dev_rho":      0.2335,
+            "holdout_rho":  0.3701,
             "p_value":      0.005,
-            "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.359, 60: 0.477, 125: 0.324, 250: 0.312},
+            "verdict":      "Edge Below PE",
+            "per_horizon":  {20: 0.271, 60: 0.444, 125: 0.395, 250: 0.296},
         },
     },
     "breadth": {
@@ -389,11 +391,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         ],
         "measured": {
             "n":            6,
-            "dev_rho":      0.1409,
-            "holdout_rho":  0.3239,
+            "dev_rho":      0.0981,
+            "holdout_rho":  0.2745,
             "p_value":      0.005,
-            "verdict":      "Edge Confirmed",
-            "per_horizon":  {20: 0.218, 60: 0.43, 125: 0.457, 250: 0.672},
+            "verdict":      "Edge Below PE",
+            "per_horizon":  {20: 0.243, 60: 0.342, 125: 0.238, 250: 0.297},
         },
     },
 }

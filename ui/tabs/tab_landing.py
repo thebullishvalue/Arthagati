@@ -42,7 +42,6 @@ from config import (
     KALMAN_HALF_LIFE,
     ANUMAAN_COVER,
     ANUMAAN_H,
-    PCT_HALF_LIFE,
     PREDICTOR_PROFILES,
     PROFILE_MEASUREMENT_CONTEXT,
     MOOD_BAND_INNER,
@@ -118,15 +117,16 @@ _OUTCOMES = (
      "beside it that says how far the score can move, and how often that has held."),
     ("A measured edge",
      "Holdout Spearman rho against a permutation null, and against the negated PE "
-     "ratio: the same claim with no engine at all. The margin between them is a gate, "
-     "not a footnote."),
+     "ratio: the same claim with no engine at all. The verdict turns on both, and says "
+     "so when PE alone does better."),
     ("A measured precedent",
      "What NIFTY did after each band, beside all days over the same history, with the "
      "record of whether the bands' order held out of sample. The order is the claim; "
      "the level moves with the era, and the page says so."),
     ("The evidence",
-     "Every candidate predictor's correlation, entropy and coverage, ranked by the "
-     "same quality shape the engine weights with — including the ones it rejected."),
+     "Every selectable predictor's correlation, entropy and coverage, ranked by the "
+     "same quality shape the engine weights with, and the columns it will not take, "
+     "with the reason."),
 )
 
 

@@ -725,7 +725,7 @@ TICKER_INSTRUMENTS: tuple[str, ...] = (
     "NIFTY", "NIFTY50_PE", "NIFTY50_EY", "AD_RATIO",
     "IN10Y", "IN02Y", "IN_TERM_SPREAD",
     "US10Y", "US02Y", "US_TERM_SPREAD",
-    "REPO_RATE", "FED_RATE", "CPI", "USDINR", "DXY", "CRUDE", "GOLD", "VIX",
+    "REPO", "US_FED", "USDINR", "INDIAVIX",
 )
 
 
@@ -739,8 +739,8 @@ _TAPE_ALIAS: dict[str, str] = {
     "AD_RATIO": "A/D",
     "IN_TERM_SPREAD": "IN 10-2",
     "US_TERM_SPREAD": "US 10-2",
-    "REPO_RATE": "REPO",
-    "FED_RATE": "FED",
+    "US_FED": "FED",
+    "INDIAVIX": "INDIA VIX",
 }
 
 
@@ -764,6 +764,29 @@ def _tape_symbol(column: str) -> str:
 #: series printed to 2dp is fine; an index level printed to 2dp is noise, and
 #: a yield printed to 0dp has lost the reading entirely.
 _TAPE_DP: dict[str, int] = {"NIFTY": 0, "AD_RATIO": 3}
+
+#: Series quoted in percent, whose moves are basis points. A percentage change
+#: of a yield is not how anyone reads one, and of a spread it is meaningless:
+#: it explodes near zero and turns the arrow round below it.
+_TAPE_BPS: frozenset[str] = frozenset({
+    "NIFTY50_EY", "IN10Y", "IN02Y", "IN_TERM_SPREAD",
+    "US10Y", "US02Y", "US_TERM_SPREAD", "REPO", "US_FED",
+})
+#: Ratios, whose moves are read in the ratio's own units.
+_TAPE_POINTS: frozenset[str] = frozenset({"AD_RATIO"})
+
+
+def _tape_move(column: str, prev: float, last: float) -> tuple[int, str]:
+    """(direction, text) of a move. Direction is that of the difference, as printed."""
+    d = last - prev
+    if column in _TAPE_BPS:
+        text, size = f"{abs(d) * 100:.1f} bp", abs(d) * 100 >= 0.05
+    elif column in _TAPE_POINTS:
+        text, size = f"{abs(d):.2f}", abs(d) >= 0.005
+    else:
+        pct = abs(d / prev) * 100.0 if prev else 0.0
+        text, size = f"{pct:.2f}%", pct >= 0.005
+    return (0 if not size else 1 if d > 0 else -1), text
 
 
 def render_ticker(frame, instruments: tuple[str, ...] = TICKER_INSTRUMENTS,
@@ -801,18 +824,17 @@ def render_ticker(frame, instruments: tuple[str, ...] = TICKER_INSTRUMENTS,
             p1, p0 = float(last[c]), float(prev[c])
         except (TypeError, ValueError):
             continue
-        if not (np.isfinite(p1) and np.isfinite(p0)) or p0 == 0:
+        if not (np.isfinite(p1) and np.isfinite(p0)):
             continue
-        chg = (p1 / p0 - 1.0) * 100.0
-        cls, arrow = (("up", "\u25b2") if chg > 0.005 else
-                      ("down", "\u25bc") if chg < -0.005 else ("flat", "\u2022"))
+        way, move = _tape_move(c, p0, p1)
+        cls, arrow = {1: ("up", "\u25b2"), -1: ("down", "\u25bc"), 0: ("flat", "\u2022")}[way]
         dp = _TAPE_DP.get(c, 2)
         px = f"{p1:,.{dp}f}".replace("-", "\u2212")   # a spread can be negative
         items.append(
             f'<span class="tt-item">'
             f'<span class="tt-sym">{html_mod.escape(_tape_symbol(c))}</span>'
             f'<span class="tt-px">{px}</span>'
-            f'<span class="tt-chg {cls}" data-arrow="{arrow}">{abs(chg):.2f}%</span>'
+            f'<span class="tt-chg {cls}" data-arrow="{arrow}">{move}</span>'
             f'</span><span class="tt-sep">|</span>'
         )
     if not items:
@@ -946,9 +968,17 @@ def _table_tokens() -> dict:
     """Active-theme token set for the iframe-isolated data table."""
     return _TABLE_TOKENS_LIGHT if st.session_state.get("theme") == "light" else _TABLE_TOKENS_DARK
 
-#: Webfont the iframe must import for itself, for the same isolation reason.
-_TABLE_FONTS = ("https://fonts.googleapis.com/css2?"
-                "family=JetBrains+Mono:wght@400;500;600;700&display=swap")
+#: The data face, declared again inside the table's iframe for the same isolation
+#: reason. An srcdoc iframe resolves URLs against the page, so the path is the page's.
+_TABLE_FONTS = "".join(
+    "@font-face{font-family:'JetBrains Mono';font-weight:100 800;font-display:swap;"
+    f"src:url('app/static/fonts/jetbrains-mono-{subset}-wght-normal.woff2') format('woff2');"
+    f"unicode-range:{chars};}}"
+    for subset, chars in (
+        ("latin", "U+0000-00FF,U+2000-206F,U+2191,U+2193,U+2212"),
+        ("greek", "U+0370-03FF"), ("latin-ext", "U+20A0-20C0"),
+    )
+)
 
 
 # (``MIN_PRECEDENT_N`` lived here: the old Analogs page's floor on distinct matches. The floor now
@@ -1238,14 +1268,9 @@ def render_data_table(
     # theme.css exactly: --fs-2xs header, --fs-xs body, s2/s3 cell padding,
     # hairline rules. Nothing here is a one-off number.
     table_html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-    @import url('{_TABLE_FONTS}');
+    {_TABLE_FONTS}
     * {{ margin:0; padding:0; box-sizing:border-box; }}
     html {{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }}   /* iOS keeps the type scale as written (theme.css: "Text keeps its size on a phone") */
-    /* JetBrains Mono — the app's data face, and the one _TABLE_FONTS actually
-       imports. This said 'IBM Plex Mono' while importing JetBrains, so the
-       declared family was never loaded and every table in the app fell through
-       to the system default (Menlo/Courier). Tables were the one surface
-       rendering in a typeface the rest of the UI does not use. */
     body {{ font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
             background:transparent; color:{t['ink_primary']};
             font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1,"zero" 1; }}

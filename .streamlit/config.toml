@@ -31,3 +31,7 @@ textColor = "#E6EAF1"
 # Streamlit's own toolbar (Deploy, the ⋮ menu) is not part of the product: "minimal" keeps
 # only what the host adds, as in Nishkarsh, Sanket and Nivesa.
 toolbarMode = "minimal"
+
+[server]
+# Serves ./static at app/static: the app's own copy of its two fonts.
+enableStaticServing = true

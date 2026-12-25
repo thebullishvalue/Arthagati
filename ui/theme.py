@@ -38,8 +38,6 @@ from pathlib import Path
 
 import streamlit as st
 
-from config import VERSION, PRODUCT_NAME, COMPANY  # noqa: F401
-
 SANSKRIT = "अर्थगति"
 
 # ── The dark ramp, as Python ────────────────────────────────────────────────
@@ -623,6 +621,9 @@ def style_secondary_axis(fig, title: str = "", tickformat: str | None = None,
         title_font=dict(**_AXIS_TITLE_FONT, color=ct["tick"]),
         tickfont=dict(**_AXIS_TICK_FONT, color=ct["tick"]),
         title_standoff=14,
+        # Labels stand INSIDE the plot, over the empty stretch the forward path runs
+        # through. Outside, with a title, they took a fifth of a phone's plot width.
+        ticklabelposition="inside",
         secondary_y=True,
         **kw,
     )

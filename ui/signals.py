@@ -23,19 +23,6 @@ from config import MOOD_BAND_INNER, MOOD_BAND_OUTER
 # High score = cheap versus recent history = constructive, hence a positive
 # tone. This is a valuation reading, not a momentum reading.
 
-#: Regime label → (chart palette key, chip tone). One table, read by every
-#: surface that shows a regime, so the colour and the word cannot disagree
-#: between views. Only the SEMANTIC name is fixed here; the hex is resolved per
-#: render through ui.theme.chart_color so it follows the active appearance.
-REGIME_TONE: dict[str, tuple[str, str]] = {
-    "Trending":       ("emerald", "success"),
-    "Volatile Trend": ("amber",   "warning"),
-    "Mean-Reverting": ("cyan",    "info"),
-    "Choppy":         ("rose",    "danger"),
-    "Unknown":        ("slate",   "neutral"),
-}
-
-
 def mood_state(score: float) -> tuple[str, str]:
     """→ (label, tone)."""
     if score >= MOOD_BAND_OUTER:
@@ -49,50 +36,34 @@ def mood_state(score: float) -> tuple[str, str]:
     return "NEUTRAL", "neutral"
 
 
-def wt_state(wt1: float, wt2: float, ob_level: float) -> tuple[str, str]:
-    """WaveTrend position and slope, as one label."""
-    if not np.isfinite(wt1) or not np.isfinite(wt2):
-        return "NO DATA", "neutral"
-    if wt1 >= ob_level:
-        return "OVERBOUGHT", "neg"
-    if wt1 <= -ob_level:
-        return "OVERSOLD", "pos"
-    return ("RISING", "pos") if wt1 > wt2 else ("FALLING", "neg")
+def axis_state(level: float, median: float, above: str, below: str) -> str:
+    """Which side of its own expanding median a regime axis is on.
+
+    The rule the regime label itself is split by (``regime_axes``). Fixed cuts
+    did not fit this series: entropy above 0.60 is every day in its history.
+    """
+    if not (np.isfinite(level) and np.isfinite(median)):
+        return "—"
+    return above if level > median else below
 
 
-def hurst_state(h: float) -> tuple[str, str]:
-    if not np.isfinite(h):
-        return "—", "neutral"
-    if h > 0.55:
-        return "TRENDING", "pos"
-    if h < 0.45:
-        return "REVERTING", "info"
-    return "RANDOM", "neutral"
-
-
-def entropy_state(s: float) -> tuple[str, str]:
-    if not np.isfinite(s):
-        return "—", "neutral"
-    if s > 0.60:
-        return "DISORDERED", "neg"
-    if s < 0.40:
-        return "ORDERED", "pos"
-    return "MIXED", "neutral"
-
-
-# ── Divergence / crossover detection (display markers only) ─────────────────
+# ── Crossover detection (display markers only) ─────────────────
 
 def wt_crossovers(wt1: np.ndarray, wt2: np.ndarray, warmup: int = 32):
-    """Indices of bullish / bearish WaveTrend crossovers."""
+    """Rows where the WaveTrend turns: (down from above zero, up from below zero).
+
+    In the SCORE's terms; the pane's axis is reversed. Neither has been shown to
+    say where NIFTY goes next, so they carry no bullish or bearish name.
+    """
     p1 = np.concatenate([[np.nan], wt1[:-1]])
     p2 = np.concatenate([[np.nan], wt2[:-1]])
     ok = np.isfinite(wt1) & np.isfinite(wt2) & np.isfinite(p1) & np.isfinite(p2)
-    bear = ok & (wt1 > wt2) & (p1 <= p2) & (wt1 < 0)
-    bull = ok & (wt2 > wt1) & (p2 <= p1) & (wt1 > 0)
-    if len(bull) > warmup:
-        bull[:warmup] = False
-        bear[:warmup] = False
-    return np.where(bull)[0], np.where(bear)[0]
+    up = ok & (wt1 > wt2) & (p1 <= p2) & (wt1 < 0)
+    down = ok & (wt2 > wt1) & (p2 <= p1) & (wt1 > 0)
+    if len(down) > warmup:
+        down[:warmup] = False
+        up[:warmup] = False
+    return np.where(down)[0], np.where(up)[0]
 
 
 def window(df: pd.DataFrame, timeframes: dict, tf: str, date_col: str = "DATE"):

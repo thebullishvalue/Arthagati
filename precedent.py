@@ -3,7 +3,7 @@ Arthagati — Precedent: what followed each band, and whether the order held.
 
 The Mood Score's labels claim an order. A day read Bullish should be followed by better NIFTY returns than a
 day read Neutral, and a Neutral day by better ones than a Bearish day. This module measures that claim the way
-validation.py measures the score's rank: a holdout scored once, a circular-shift null, and a floor on
+validation.py measures the score's rank: a holdout, a circular-shift null, and a floor on
 independent windows below which a horizon is described rather than tested. Nothing is fitted.
 
 What it replaced (v2.15.0)
@@ -253,7 +253,7 @@ def build(mood_df: pd.DataFrame, horizons: Iterable[int] = HORIZONS,
     # Validation's split and its floor, so a horizon validated there is validated here.
     hs = n - int(round(n * holdout_fraction))
     n_hold = n - hs
-    validated = [h for h in horizons if h <= n_hold / val.MIN_INDEPENDENT_WINDOWS]
+    validated = val.verdict_horizons(n_hold, horizons)
     descriptive = [h for h in horizons if h not in validated]
     idx = np.arange(n)
     masks = {"All": idx >= 0, "Development": idx < hs, "Holdout": idx >= hs}
@@ -326,6 +326,8 @@ def build(mood_df: pd.DataFrame, horizons: Iterable[int] = HORIZONS,
         episodes.append({
             "band": BANDS[k], "start": str(dates[a].date()), "end": str(dates[e].date()),
             "days": int(own.size), "span": int(e - a + 1), "ongoing": bool(e == n - 1),
+            # Not over yet either: the band could return within the gap and continue the same episode.
+            "open": bool(n - e <= EPISODE_GAP),
             "mood_entry": float(mood[a]),
             "mood_extreme": float(seg[np.argmax(np.abs(seg))]) if seg.size else float("nan"),
             "nifty_change": float((nifty[e] / nifty[a] - 1.0) * 100.0),

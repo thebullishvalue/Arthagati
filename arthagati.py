@@ -6,20 +6,18 @@ ARTHAGATI (अर्थगति) — Market Sentiment Analysis | An @thebullish
 Physics-informed quantitative market-mood engine.
 
 Pipeline (per Run Analysis):
-    1. Data ingestion         — Google Sheets gviz API
-    2. Correlation engine     — Decay-weighted Spearman vs PE & EY anchors
-    3. Sentiment engine       — OU normalisation + Kalman smoothing
-    4. WaveTrend              — Mood-Score-driven secondary oscillator
-    5. Anumaan                — anumaan.pine on the Mood Score: a learned 80% cone,
-                                its surprise, and the trend and risk tapes
+    1. Data ingestion         — Google Sheets gviz API, cleaned by parse_sheet()
+    2. Sentiment engine       — walk-forward correlations against the PE and EY
+                                anchors, OU normalisation, Kalman filter
+    3. WaveTrend & Anumaan    — two studies on the Mood Score: LazyBear's
+                                oscillator, and anumaan.pine's learned 80% cone
 
-Views:
-    • Historical Mood       — 3-pane TradingView-style chart (Mood + Anumaan + WT)
-    • Similar Periods       — Mahalanobis + trajectory analog matching with
-                              forward-return tiles at 5D / 20D / 60D / 90D
-    • Correlation Analysis  — PE / EY decay-Spearman + entropy-weighted
-                              predictor quality assessment
-    • Signal Validation     — Holdout Spearman rho + permutation null
+Pages:
+    • Mood Engine    — the score, Anumaan and WaveTrend on one stacked chart
+    • Analogs        — what NIFTY did after each mood band (precedent.py)
+    • Drivers        — the selectable columns, ranked by likeness to the anchor
+    • Validation     — the held-out test, against chance and against −PE
+    • Configuration  — the predictor profiles and their recorded measurements
 """
 
 import logging
@@ -72,25 +70,14 @@ st.set_page_config(
 from ui.theme import (
     inject_css,
     progress_bar,
-    chart_color,
-    VERSION,
-    PRODUCT_NAME,
-    COMPANY,
-    SANSKRIT,
 )
 from ui.components import (
     render_ticker,
     render_top_bar,
     render_nav_brand,
     render_notice_rail,
-    render_section_header,
-    render_metric_card,
-    render_kpi_strip,
-    render_chip,
     render_empty_state,
-    render_note,
     warmup_note,
-    panel,
 )
 from ui import format as fmt
 from ui import signals as sig
@@ -125,7 +112,10 @@ SHEET_GID = os.environ.get("ARTHAGATI_SHEET_GID", "")
 # `from arthagati import ...` elsewhere re-executes it as a second module
 # object rather than hitting sys.modules.
 
-from config import (  # noqa: E402
+from config import (
+    COMPANY,
+    PRODUCT_NAME,
+    VERSION,  # noqa: E402
     EXPECTED_COLUMNS,
     DEPENDENT_VARS,
     NON_PREDICTOR_COLS,
@@ -134,7 +124,6 @@ from config import (  # noqa: E402
     PREDICTOR_MIN_COVERAGE,
     PREDICTOR_MIN_UNIQUE,
     PREDICTOR_PROFILES,
-    PROFILE_MEASUREMENT_CONTEXT,
     DEFAULT_PROFILE,
     REQUIRED_COLUMNS,
     TIMEFRAMES,
@@ -152,35 +141,21 @@ from config import (  # noqa: E402
     WT_CHANNEL_LEN,
     WT_AVERAGE_LEN,
     WT_SIGNAL_LEN,
-    WT_SIGNAL_TYPE,
     WT_ALMA_OFFSET,
     WT_ALMA_SIGMA,
     WT_OB_QUANTILE_1,
     WT_OB_QUANTILE_2,
     WT_OB_LEVEL_1,
     WT_OB_LEVEL_2,
-    WT_OS_LEVEL_1,
-    WT_OS_LEVEL_2,
     ANUMAAN_H,
     ANUMAAN_COVER,
     ANUMAAN_TOUCH,
     ANUMAAN_ETA,
-    OU_PROJ_DAYS,
+    OU_PROJ_SESSIONS,
     STALE_DATA_DAYS,
     MOOD_BAND_INNER,
     MOOD_BAND_OUTER,
 )
-
-# ══════════════════════════════════════════════════════════════════════════════
-# DOMAIN LOOK-UP TABLES
-# ══════════════════════════════════════════════════════════════════════════════
-
-# Regime label → chip tone now lives in ui.signals.REGIME_TONE, beside the
-# other display-state derivations, so a tab can read it without importing
-# this file — which Streamlit runs as __main__, making any such import a
-# second module object rather than a reference to this one.
-REGIME_STYLES = sig.REGIME_TONE
-
 
 # ══════════════════════════════════════════════════════════════════════════════
 # ENGINE LOG VERBOSITY
@@ -533,7 +508,9 @@ def kalman_filter_1d(
     
     s_obs = pd.Series(obs)
     
-    # O(N) Causal variance estimations with burn-in bootstrap.
+    # O(N) Causal variance estimations with burn-in bootstrap. The bootstrap
+    # reads ahead, but only to row 50 at most, and the engine flags at least that
+    # many rows Is_Warmup: no scored row depends on anything after it.
     # Harvey (1990): early expanding variance estimates are unreliable;
     # bootstrap the first BURN_IN observations from the first stable window.
     _BURN_IN = min(50, n // 4) if n > 20 else 1
@@ -702,6 +679,21 @@ def rolling_entropy(series, window=60, n_bins=15):
         
     return result
 
+def regime_axes(hurst_values, entropy_values, window: int = REGIME_SMOOTH) -> pd.DataFrame:
+    """The two regime axes, smoothed, and the expanding median each is split at.
+
+    One definition for the quadrant label and for the cards that show its two
+    halves, so a card can never call a day trending that the label calls choppy.
+    Both medians are causal: they use rows up to and including each row.
+    """
+    h = pd.Series(np.asarray(hurst_values, dtype=np.float64)).rolling(window, min_periods=1).mean()
+    s = pd.Series(np.asarray(entropy_values, dtype=np.float64)).rolling(window, min_periods=1).mean()
+    return pd.DataFrame({
+        "Hurst_Level": h, "Hurst_Median": h.expanding(min_periods=1).median(),
+        "Entropy_Level": s, "Entropy_Median": s.expanding(min_periods=1).median(),
+    })
+
+
 def detect_regime_transitions(
     hurst_values,
     entropy_values,
@@ -711,10 +703,10 @@ def detect_regime_transitions(
     """
     Classify each observation into a Hurst x entropy quadrant.
 
-        High H, Low S  -> Trending        (momentum works)
-        High H, High S -> Volatile Trend  (directional, large swings)
-        Low  H, Low S  -> Mean-Reverting  (range-bound)
-        Low  H, High S -> Choppy          (hardest to trade)
+        High H, Low S  -> Trending
+        High H, High S -> Volatile Trend
+        Low  H, Low S  -> Mean-Reverting
+        Low  H, High S -> Choppy
 
     Thresholds are ADAPTIVE and CAUSAL.
 
@@ -749,15 +741,11 @@ def detect_regime_transitions(
     if n < max(window * 2, 4):
         return np.full(n, 'Unknown', dtype=object), []
 
-    # Smooth both axes so single-point jitter doesn't trigger a transition.
-    h_smooth = pd.Series(h).rolling(window=window, min_periods=1).mean()
-    s_smooth = pd.Series(s).rolling(window=window, min_periods=1).mean()
-
-    # Causal, self-calibrating thresholds.
-    h_thresh = h_smooth.expanding(min_periods=1).median().to_numpy()
-    s_thresh = s_smooth.expanding(min_periods=1).median().to_numpy()
-    h_arr = h_smooth.to_numpy()
-    s_arr = s_smooth.to_numpy()
+    # Smoothed so single-point jitter doesn't trigger a transition; the
+    # thresholds are causal and self-calibrating.
+    axes = regime_axes(h, s, window)
+    h_arr, h_thresh = axes["Hurst_Level"].to_numpy(), axes["Hurst_Median"].to_numpy()
+    s_arr, s_thresh = axes["Entropy_Level"].to_numpy(), axes["Entropy_Median"].to_numpy()
 
     trending = h_arr > h_thresh
     ordered  = s_arr < s_thresh
@@ -797,6 +785,24 @@ def detect_regime_transitions(
 # DATA LOADING
 # ══════════════════════════════════════════════════════════════════════════════
 
+class SheetError(RuntimeError):
+    """The sheet could not be loaded.
+
+    ``str()`` is written for the reader and safe to show; ``detail`` is for the
+    console only, because a request error quotes the URL.
+    """
+
+    def __init__(self, message: str, detail: str = "") -> None:
+        super().__init__(message)
+        self.detail = detail
+
+
+def _redact(exc) -> str:
+    """An exception's text without the sheet ID a request error's URL carries."""
+    text = str(exc)
+    return text.replace(SHEET_ID, "<sheet-id>") if SHEET_ID else text
+
+
 def _fetch_sheet_csv(max_retries: int = 3) -> str:
     """
     Fetch the Google Sheet as CSV via the Google Visualization API.
@@ -807,10 +813,9 @@ def _fetch_sheet_csv(max_retries: int = 3) -> str:
     Retries with exponential backoff on transient network failures.
     """
     if not SHEET_ID or not SHEET_GID:
-        raise RuntimeError(
-            "ARTHAGATI_SHEET_ID and ARTHAGATI_SHEET_GID environment variables are not set.\n"
-            '  export ARTHAGATI_SHEET_ID="<spreadsheet-id>"   # from the sheet URL\n'
-            '  export ARTHAGATI_SHEET_GID="<worksheet-gid>"   # the ?gid= parameter'
+        raise SheetError(
+            "ARTHAGATI_SHEET_ID and ARTHAGATI_SHEET_GID are not set. Set them to the "
+            "spreadsheet and worksheet IDs from the sheet's URL, then restart."
         )
 
     url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&gid={SHEET_GID}"
@@ -830,7 +835,7 @@ def _fetch_sheet_csv(max_retries: int = 3) -> str:
                 )
                 time.sleep(wait_time)
             else:
-                console.error(f"Sheets request failed after {max_retries} attempts: {e}")
+                console.error(f"Sheets request failed after {max_retries} attempts: {_redact(e)}")
         except requests.exceptions.RequestException as e:
             last_exception = e
             if attempt < max_retries - 1:
@@ -840,93 +845,107 @@ def _fetch_sheet_csv(max_retries: int = 3) -> str:
                 )
                 time.sleep(wait_time)
             else:
-                console.error(f"Sheets request failed after {max_retries} attempts: {e}")
+                console.error(f"Sheets request failed after {max_retries} attempts: {_redact(e)}")
 
-    raise RuntimeError(f"Failed to load sheet data after {max_retries} attempts: {last_exception}")
+    raise SheetError(
+        "Google Sheets did not return the data. This is usually brief.",
+        detail=f"after {max_retries} attempts: {_redact(last_exception)}",
+    )
+
+
+def parse_sheet(csv_text: str) -> pd.DataFrame:
+    """Turn the sheet's CSV into the frame the engine runs on.
+
+    The order of the steps is what keeps it causal. Rows that are not trading
+    days go first (no readable DATE, or no NIFTY close: a sheet pre-filled with
+    future dates has plenty), then the frame is sorted and one row kept per
+    date, and only then are gaps carried forward. Filling first would carry a
+    descending sheet's LATER values back into earlier rows, and would give a
+    blank future row yesterday's close, making a trading day of it.
+
+    Raises ``SheetError`` when the result could not support a run.
+    """
+    try:
+        df = pd.read_csv(StringIO(csv_text), dtype=str)
+    except (pd.errors.ParserError, pd.errors.EmptyDataError) as exc:
+        raise SheetError("The sheet came back empty or is not a table.", detail=str(exc)) from exc
+
+    # Normalise column names: strip whitespace, drop unnamed padding columns
+    df.columns = [c.strip() for c in df.columns]
+    df = df[[c for c in df.columns if not c.startswith('Unnamed')]]
+
+    absent = [c for c in REQUIRED_COLUMNS if c not in df.columns]
+    if absent:
+        raise SheetError(
+            f"The sheet has no {' or '.join(absent)} column. The score is anchored to PE and "
+            "tested on NIFTY, so both are required, with a DATE. Check the header row, and "
+            "that the link in \"General access\" is set to Viewer.")
+
+    # Columns the schema knows but this sheet lacks: said, never fabricated.
+    missing = [c for c in EXPECTED_COLUMNS if c not in df.columns]
+    if missing:
+        console.issue("SCHEMA", "parse_sheet",
+                      f"{len(missing)} expected column(s) absent: {', '.join(missing)}")
+
+    df['DATE'] = pd.to_datetime(df['DATE'], format='%d/%m/%Y', errors='coerce')
+    non_date_cols = [c for c in df.columns if c != 'DATE']
+    df[non_date_cols] = df[non_date_cols].apply(pd.to_numeric, errors='coerce')
+
+    n_sheet = len(df)
+    df = df[df['DATE'].notna() & (df['NIFTY'] > 0)]
+    n_days = len(df)
+    # The later row of a repeated date is the correction.
+    df = (df.sort_values('DATE', kind='stable')
+            .drop_duplicates('DATE', keep='last')
+            .reset_index(drop=True))
+    if n_sheet != len(df):
+        console.detail(f"Dropped {n_sheet - n_days} row(s) without a date or a NIFTY close, "
+                       f"{n_days - len(df)} repeated date(s)")
+    if df.empty:
+        raise SheetError("No row in the sheet has both a readable DATE (dd/mm/yyyy) and a NIFTY close.")
+    if not df['NIFTY50_PE'].gt(0).any():
+        raise SheetError("The sheet's NIFTY50_PE column is empty, so there is no anchor to score against.")
+
+    # Forward-fill only, on sorted rows: rates and ratios persist until the next
+    # print. A back-fill would leak the future. Series starts stay NaN, and
+    # every primitive downstream guards on isfinite. NIFTY has no gaps left.
+    fill = [c for c in non_date_cols if c != 'NIFTY']
+    df[fill] = df[fill].ffill()
+
+    core = ['DATE', 'NIFTY']
+    df = df[core + [c for c in df.columns if c not in core]].copy()
+
+    # EY = 100 / PE where the sheet omits it or holds a constant. Unknown where
+    # PE is: a zero would read as the most expensive day in the history.
+    if 'NIFTY50_EY' not in df.columns or df['NIFTY50_EY'].nunique() <= 1:
+        df['NIFTY50_EY'] = 100.0 / df['NIFTY50_PE'].where(df['NIFTY50_PE'] > 0)
+        console.detail("NIFTY50_EY absent or constant — derived from PE (EY = 1/PE × 100)")
+
+    # Yield-curve term spreads (10Y − 2Y). Positive = normal curve, negative = inverted.
+    for prefix in ('IN', 'US'):
+        long_, short = f'{prefix}10Y', f'{prefix}02Y'
+        df[f'{prefix}_TERM_SPREAD'] = (df[long_] - df[short]
+                                       if long_ in df.columns and short in df.columns else 0.0)
+    return df
 
 
 @st.cache_data(ttl=DATA_TTL, show_spinner=False)
-def load_data() -> pd.DataFrame | None:
-    """
-    Fetch and parse market data from the private Google Sheet.
+def load_data() -> pd.DataFrame:
+    """Fetch the sheet and parse it.
 
-    Returns a clean DataFrame with:
-      - All columns present in the sheet (none fabricated from EXPECTED_COLUMNS)
-      - DATE parsed, all other columns coerced to float
-      - Derived columns: IN_TERM_SPREAD, US_TERM_SPREAD, NIFTY50_EY (if absent)
-      - Rows with NIFTY ≤ 0 or unparseable DATE dropped
+    Failures are RAISED, never returned: ``st.cache_data`` stores what a
+    function returns, and a returned None kept every session on the failure
+    screen for DATA_TTL after an outage of seconds. It does not store errors,
+    so the next rerun tries again.
     """
     start_time = time.time()
-    try:
-        csv_text = _fetch_sheet_csv()
-        df = pd.read_csv(StringIO(csv_text), dtype=str)
-
-        # Normalise column names: strip whitespace, drop unnamed padding columns
-        df.columns = [c.strip() for c in df.columns]
-        df = df[[c for c in df.columns if not c.startswith('Unnamed')]]
-
-        # Hard requirements — nothing works without these two
-        if 'DATE' not in df.columns or 'NIFTY' not in df.columns:
-            raise ValueError("Required columns DATE and NIFTY not found in the sheet.")
-
-        # Warn about any known-schema columns absent in the sheet, but do NOT fabricate them.
-        # The predictor dropdown will only show columns that genuinely exist in the data.
-        missing = [c for c in EXPECTED_COLUMNS if c not in df.columns]
-        if missing:
-            console.issue(
-                "SCHEMA",
-                "load_data",
-                f"{len(missing)} expected column(s) absent: {', '.join(missing)}",
-            )
-
-        df['DATE'] = pd.to_datetime(df['DATE'], format='%d/%m/%Y', errors='coerce')
-
-        non_date_cols = [c for c in df.columns if c != 'DATE']
-        df[non_date_cols] = df[non_date_cols].apply(pd.to_numeric, errors='coerce')
-        # Forward-fill only: persistent data (rates, yields) carries forward.
-        # No back-fill — it would leak future values into early observations.
-        # NaN-only columns and series starts remain NaN; all downstream math
-        # primitives have np.isfinite() guards that handle missing data correctly.
-        df[non_date_cols] = df[non_date_cols].ffill()
-
-        df = df[df['NIFTY'] > 0].dropna(subset=['DATE']).copy()
-        if df.empty:
-            raise ValueError("No valid rows after filtering on NIFTY > 0 and a parseable DATE.")
-
-        # Preserve column order: DATE and NIFTY first, then everything else
-        core = ['DATE', 'NIFTY']
-        df = df[core + [c for c in df.columns if c not in core]].sort_values('DATE').reset_index(drop=True)
-
-        # Derive NIFTY50_EY from PE if the sheet omits it or populates it as a constant.
-        # EY = 1/PE × 100.
-        if 'NIFTY50_PE' in df.columns and df['NIFTY50_PE'].gt(0).any():
-            if 'NIFTY50_EY' not in df.columns or df['NIFTY50_EY'].nunique() <= 1:
-                df['NIFTY50_EY'] = (1.0 / df['NIFTY50_PE'].replace(0, np.nan) * 100).fillna(0)
-                console.detail("NIFTY50_EY absent or constant — derived from PE (EY = 1/PE × 100)")
-
-        # Derive yield-curve term spreads (10Y − 2Y).
-        # Positive = normal curve (expansion). Negative = inverted (recession signal).
-        if 'IN10Y' in df.columns and 'IN02Y' in df.columns:
-            df['IN_TERM_SPREAD'] = df['IN10Y'] - df['IN02Y']
-        else:
-            df['IN_TERM_SPREAD'] = 0.0
-        if 'US10Y' in df.columns and 'US02Y' in df.columns:
-            df['US_TERM_SPREAD'] = df['US10Y'] - df['US02Y']
-        else:
-            df['US_TERM_SPREAD'] = 0.0
-
-        elapsed = time.time() - start_time
-        date_range = f"{df['DATE'].iloc[0].strftime('%Y-%m-%d')} → {df['DATE'].iloc[-1].strftime('%Y-%m-%d')}"
-        console.detail(
-            f"Parsed {len(df):,} rows × {len(df.columns)} cols  ·  "
-            f"{date_range}  ·  {elapsed:.2f}s"
-        )
-        return df
-
-    except Exception as exc:
-        console.failure("Data load", str(exc))
-        st.error(f"Failed to load sheet data: {exc}")
-        return None
+    df = parse_sheet(_fetch_sheet_csv())
+    console.detail(
+        f"Parsed {len(df):,} rows × {len(df.columns)} cols  ·  "
+        f"{df['DATE'].iloc[0]:%Y-%m-%d} → {df['DATE'].iloc[-1]:%Y-%m-%d}  ·  "
+        f"{time.time() - start_time:.2f}s"
+    )
+    return df
 
 # ══════════════════════════════════════════════════════════════════════════════
 # MOOD SCORE CALCULATION
@@ -1246,13 +1265,15 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     t_std = np.maximum(ou_sigmas / np.sqrt(2.0 * np.maximum(ou_thetas, 1e-4)), 1e-6)
     mood_scores = np.clip((rough_scaled - ou_mus) / t_std * MOOD_SCALE, -100, 100)
 
-    theta, mu, sigma_ou = ou_thetas[-1], ou_mus[-1], ou_sigmas[-1]
-    ou_half_life = np.log(2) / max(theta, 1e-4)
+    ou_half_lives = np.log(2) / np.maximum(ou_thetas, 1e-4)
+    theta, mu, ou_half_life = ou_thetas[-1], ou_mus[-1], ou_half_lives[-1]
 
     # ── Layer 5: Kalman Smoothing ───────────────────────────────────────
     smoothed_mood_scores, kalman_variances = kalman_filter_1d(mood_scores)
 
-    # Confidence band: ±KALMAN_CI_Z × √variance (~95% interval)
+    # Filter band: ±KALMAN_CI_Z × √variance around the FILTERED score. It is
+    # the filter's own uncertainty about its estimate, not an interval that
+    # holds 95% of Mood_Score readings (about 88% fall inside).
     kalman_std = np.sqrt(np.maximum(kalman_variances, 0))
     confidence_upper = smoothed_mood_scores + KALMAN_CI_Z * kalman_std
     confidence_lower = smoothed_mood_scores - KALMAN_CI_Z * kalman_std
@@ -1319,17 +1340,19 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
         # v2.0 diagnostics
         'Hurst': hurst_vals,
         'Market_Entropy': entropy_vals,
-        'OU_Half_Life': ou_half_life,
-        'OU_Theta': theta,
-        'OU_Mu': mu,
+        # The expanding OU fit as it stood on each row, not today's fit on all of them.
+        'OU_Half_Life': ou_half_lives,
+        'OU_Theta': ou_thetas,
+        'OU_Mu': ou_mus,
         # v2.1 additions
-        'OU_Sigma': sigma_ou,
+        'OU_Sigma': ou_sigmas,
         # Soft-clip: tanh preserves band *width* near the extremes so users
         # still see how uncertain the reading is, unlike a hard clip at ±100
         # which would make the band appear artificially narrow.
         'Confidence_Upper': np.tanh(confidence_upper / 100.0) * 100.0,
         'Confidence_Lower': np.tanh(confidence_lower / 100.0) * 100.0,
         'Regime': regime_labels,
+        **{c: v.to_numpy() for c, v in regime_axes(hurst_vals, entropy_vals).items()},
         # True for rows scored with borrowed (non-causal) warm-up statistics.
         # Every evaluation path filters these out; the chart still draws them
         # so the Kalman, WaveTrend and Anumaan chains stay continuous.
@@ -1339,7 +1362,7 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     if not _CALIBRATION_QUIET:
         console.detail(
             f"Mood engine complete — {n:,} rows in {time.time() - start_time:.2f}s  ·  "
-            f"OU: θ={theta:.3f} μ={mu:.2f} t½={ou_half_life:.0f}d  ·  "
+            f"OU: θ={theta:.3f} μ={mu:.2f} t½={ou_half_life:.0f} sessions  ·  "
             f"Hurst={hurst_vals[-1]:.2f} Entropy={entropy_vals[-1]:.2f} Regime={regime_labels[-1]}  ·  "
             f"Walk-forward checkpoints: {len(checkpoints)}"
         )
@@ -1350,9 +1373,7 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
 def calculate_historical_mood(df, dependent_vars=None):
     """Cached public entry — delegates to ``_calculate_historical_mood_impl``.
 
-    The engine always runs on factory hyperparameters. Intelligence Mode
-    calibrates a small ensemble on TOP of this output rather than tuning the
-    engine's internals, so there is no swapped-globals path to invalidate.
+    The hyperparameters are config.py's; nothing tunes them at runtime.
     """
     return _calculate_historical_mood_impl(df, dependent_vars)
 
@@ -1369,8 +1390,8 @@ def calculate_historical_mood(df, dependent_vars=None):
 #   wt1 = tci
 #   wt2 = f_smooth(wt1, wt2_len, wt2_type)       ← default ALMA, len 20
 #
-# Arthagati adaptation: ``ap = Mood_Score`` — the OU-normalized, Kalman-
-# smoothed sentiment signal already lives in the same [-100, +100] range
+# Arthagati adaptation: ``ap = Mood_Score`` — the OU-normalized score, before
+# the Kalman filter, already lives in the same [-100, +100] range
 # that WaveTrend expects, so the oscillator levels carry their original
 # interpretation. EMA is computed via pandas' ewm(span=N) which matches
 # TradingView's ema() exactly, and ALMA via the ``alma()`` helper which
@@ -1543,33 +1564,31 @@ def shown_profile(active: tuple, available: list[str]) -> str:
 
 
 def _dataset_fingerprint(raw_df: pd.DataFrame, predictors) -> tuple:
-    """Hashable fingerprint for the session engine cache."""
-    return (
-        int(len(raw_df)),
-        str(raw_df["DATE"].iloc[0].date()) if len(raw_df) else "",
-        str(raw_df["DATE"].iloc[-1].date()) if len(raw_df) else "",
-        tuple(sorted(predictors)),
-    )
+    """Key for the session engine cache: every value the engine reads.
+
+    Row count and end dates alone missed a revision of today's row, so the tape
+    showed the new close while the score still described the old one.
+    """
+    inputs = ["DATE", "NIFTY", "NIFTY50_PE", "NIFTY50_EY", "AD_RATIO", *sorted(predictors)]
+    cols = [c for c in dict.fromkeys(inputs) if c in raw_df.columns]
+    digest = int(pd.util.hash_pandas_object(raw_df[cols], index=False)
+                 .to_numpy().astype(np.uint64).dot(np.arange(1, len(raw_df) + 1, dtype=np.uint64)))
+    return (len(raw_df), digest, tuple(sorted(predictors)))
 
 
 def _compute_engine_output(
     raw_df: pd.DataFrame,
     selected_preds,
     prog_slot,
+    on_failure,
 ) -> pd.DataFrame:
     """Return the engine-output frame, session-cached by input fingerprint.
 
-    The engine ALWAYS runs on factory hyperparameters. Intelligence Mode
-    no longer tunes structural hyperparameters (that approach was 1000×
-    too expensive for Streamlit Cloud's wake-and-forget model). Instead,
-    IM tunes a small post-engine ensemble on TOP of this output — see
-    ``_auto_calibrate_if_needed`` and ``apply_calibration``.
-
-    The cache lives in ``st.session_state`` so view/timeframe switches
-    return in ~150ms instead of re-running the 30-second engine.
+    The hyperparameters are config.py's, always. The cache lives in
+    ``st.session_state`` so switching page or window does not re-run the engine.
     """
     fp = _dataset_fingerprint(raw_df, selected_preds)
-    total_phases = int(st.session_state.get("_phase_total", 4))
+    total_phases = int(st.session_state.get("_phase_total", 3))
     cached_fp = st.session_state.get("_engine_fp")
     if cached_fp == fp:
         cached_mood = st.session_state.get("_engine_mood_df")
@@ -1586,19 +1605,20 @@ def _compute_engine_output(
 
     # ── Compute mood ────────────────────────────────────────────────────
     console.release()          # real work: print the held header and phases, then go live
-    console.start_phase("Sentiment Engine", num=3, total=total_phases)
-    console.step(3, "OU normalisation · Kalman smoothing · 5-layer pipeline")
-    console.item("Mode", "Factory defaults (post-engine ensemble tunes the output layer)")
+    console.start_phase("Sentiment Engine", num=2, total=total_phases)
+    console.step(2, "Walk-forward correlations · OU normalisation · Kalman smoothing")
+    console.item("Active predictors", str(len(selected_preds)))
     _progress_bar(
         prog_slot, 50,
         "Running Sentiment Engine",
-        "OU Normalisation · Kalman Smoothing · 5-Layer Pipeline",
+        "Walk-forward correlations · OU normalisation · Kalman smoothing",
     )
     mood_df = calculate_historical_mood(raw_df, dependent_vars=selected_preds)
     if mood_df.empty:
         prog_slot.empty()
         console.error("calculate_historical_mood returned empty DataFrame")
         console.end_phase("Sentiment Engine")
+        on_failure()
         _hidden_pages(lambda: render_empty_state(
             "The sentiment engine returned nothing",
             "The engine produced no mood scores from these predictors, so there is nothing to show.",
@@ -1612,8 +1632,8 @@ def _compute_engine_output(
     console.end_phase("Sentiment Engine")
 
     # ── Studies on the score: WaveTrend and Anumaan ─────────────────────
-    console.start_phase("WaveTrend & Anumaan", num=4, total=total_phases)
-    console.step(4, "WaveTrend on the Mood Score · Anumaan learned cone")
+    console.start_phase("WaveTrend & Anumaan", num=3, total=total_phases)
+    console.step(3, "WaveTrend on the Mood Score · Anumaan learned cone")
     # ── Compute WaveTrend (LazyBear · Mood-driven) ──────────────────────
     _progress_bar(
         prog_slot, 80,
@@ -1623,13 +1643,13 @@ def _compute_engine_output(
     wt_df = calculate_wavetrend(mood_df)
     mood_df["WT1"] = wt_df["wt1"].values if not wt_df.empty else 0.0
     mood_df["WT2"] = wt_df["wt2"].values if not wt_df.empty else 0.0
-    st.session_state["_wt_bands"] = wavetrend_bands(mood_df["WT1"].to_numpy(dtype=float))
+    _b1, _b2 = st.session_state["_wt_bands"] = wavetrend_bands(mood_df["WT1"].to_numpy(dtype=float))
     if not wt_df.empty:
         latest_wt1 = float(mood_df["WT1"].iloc[-1])
         latest_wt2 = float(mood_df["WT2"].iloc[-1])
         console.detail(
             f"WaveTrend: WT1={latest_wt1:+.2f} · WT2={latest_wt2:+.2f}  ·  "
-            f"levels ±{WT_OB_LEVEL_1}/{WT_OB_LEVEL_2}"
+            f"levels ±{_b1:.0f}/{_b2:.0f}"
         )
 
     # ── Compute Anumaan (anumaan.pine · Mood-driven) ────────────────────
@@ -1795,6 +1815,68 @@ def _hidden_pages(render) -> None:
                    for i, (_, title, icon, path) in enumerate(PAGES)], position="hidden").run()
 
 
+def _render_rail(available_predictors: list[str] | None) -> None:
+    """The control rail. ``None`` when there is no sheet to choose a model against.
+
+    Everything GLOBAL lives here — which model, what to do with the session,
+    how the app looks. Everything LOCAL to a page (the chart window) lives on
+    that page, in the panel header of the chart it reframes. A control's
+    position is the only reliable statement of its scope, so the two are
+    never mixed.
+
+    Rail order is by frequency of use: Model (every few visits) → Session
+    (occasionally) → Readout (read-only) → Appearance (almost never).
+
+    st.navigation pins its page-nav to the TOP of the sidebar by design, so
+    this content renders below it and `.nav-brand` is lifted above the nav
+    by CSS.
+    """
+    with st.sidebar:
+        render_nav_brand()
+
+        if available_predictors is not None:
+            st.markdown('<div class="sidebar-title">Model</div>', unsafe_allow_html=True)
+            _active = tuple(st.session_state["active_predictors"])
+            _shown = shown_profile(_active, available_predictors)
+            _keys = list(PREDICTOR_PROFILES) + ["custom"]
+            _labels = {k: PREDICTOR_PROFILES[k]["label"] for k in PREDICTOR_PROFILES}
+            _labels["custom"] = "Custom"
+            _chosen = st.selectbox(
+                "Predictor profile", options=_keys,
+                index=_keys.index(_shown) if _shown in _keys else len(_keys) - 1,
+                format_func=lambda k: (
+                    _labels[k] if k == "custom"
+                    else f"{_labels[k]} · {len(resolve_profile(k, available_predictors)[0])}"
+                ),
+                label_visibility="collapsed",
+                help="Preset predictor mixes. Custom opens the column picker on "
+                     "Configuration, which also carries each preset's recorded "
+                     "measurement.",
+            )
+            # Act only on a change the user made, i.e. a value other than the one
+            # the selector was opened at.
+            if _chosen != _shown:
+                if _chosen == "custom":
+                    # The picker needs more width than the rail has, so it lives
+                    # on Configuration: open it there (see the navigation below).
+                    # Rerun at once, even when already there: the rail must
+                    # re-render opened at Custom, or its next pick is lost.
+                    st.session_state["predictor_profile"] = "custom"
+                    st.session_state["_open_custom_picker"] = True
+                    st.rerun()
+                else:
+                    _preds, _ = resolve_profile(_chosen, available_predictors)
+                    if _preds:
+                        _apply_profile(_chosen, tuple(_preds))
+
+        st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
+        if st.button("Refresh data", width="stretch"):
+            _clear_engine_caches()
+            st.rerun()
+
+        _render_appearance_control()
+
+
 def main():
     # ─── Resolve the appearance BEFORE anything is styled ──────────────────
     # This must run first. `theme` is written by the appearance control, which
@@ -1843,25 +1925,24 @@ def main():
         "Mode":  "Streamlit interactive",
         "Sheet": f"…{SHEET_ID[-8:]}" if SHEET_ID else "(env not set)",
     })
-    _total = 4
+    _total = 3
     st.session_state["_phase_total"] = _total
     console.start_phase("Data Ingestion", num=1, total=_total)
     console.step(1, "Fetching market data from Google Sheets (GViz API)")
     _progress_bar(progress_slot, 5, "Fetching market data", "Google Sheets · gviz API · CSV decode")
-    raw_df = load_data()
-
-    if raw_df is None:
+    try:
+        raw_df = load_data()
+    except Exception as exc:                           # noqa: BLE001 — boundary
         progress_slot.empty()
-        console.error("Data fetch returned None — aborting run.")
+        console.failure("Data load", f"{_redact(exc)} {getattr(exc, 'detail', '')}".strip())
         console.end_phase("Data Ingestion")
+        _render_rail(None)
+        # Only a SheetError is written for the reader: anything else can quote the URL.
+        reason = (str(exc) if isinstance(exc, SheetError) else
+                  "Something unexpected went wrong while reading the sheet. The detail is in the app's log.")
         _hidden_pages(lambda: render_empty_state(
-            "Data source unreachable",
-            "The Google Sheets gviz endpoint returned no usable CSV after the configured "
-            "retries, so there is nothing to score. Check ARTHAGATI_SHEET_ID and "
-            "ARTHAGATI_SHEET_GID, and that the sheet is shared as readable by link.",
-            eyebrow="Ingestion failed",
-            action_label="Press Refresh data in the rail to retry",
-        ))
+            "The data could not be loaded", reason, eyebrow="Ingestion failed",
+            action_label="Press Refresh data in the rail to try again"))
         st.stop()
     console.success(f"Loaded {len(raw_df):,} rows × {len(raw_df.columns)} columns")
     console.item("Date range", f"{raw_df['DATE'].min().date()} → {raw_df['DATE'].max().date()}")
@@ -1895,15 +1976,12 @@ def main():
     selected_preds = st.session_state["active_predictors"]
 
     # ─── Engine ────────────────────────────────────────────────────────────
-    console.start_phase("Correlation Engine", num=2, total=_total)
-    console.step(2, "Computing decay-weighted Spearman vs PE & EY anchors")
-    console.item("Active predictors", f"{len(selected_preds)}/{len(available_predictors)}")
-    _progress_bar(progress_slot, 30, "Computing correlations",
-                  "Decay-weighted Spearman · PE & EY anchors")
-    console.success("Correlations computed")
-    console.end_phase("Correlation Engine")
-
-    mood_df = _compute_engine_output(raw_df, selected_preds, progress_slot)
+    mood_df = _compute_engine_output(
+        raw_df, selected_preds, progress_slot,
+        # The rail is drawn in every state, so what the failure screen tells the
+        # reader to press is there to be pressed.
+        on_failure=lambda: _render_rail(available_predictors),
+    )
     _progress_bar(progress_slot, 100, "Ready", "All stages complete")
     time.sleep(0.12)
     progress_slot.empty()
@@ -1919,71 +1997,15 @@ def main():
         "Rows":           f"{len(mood_df):,}",
         "Mood Score":     f"{latest['Mood_Score']:+.2f} ({latest.get('Mood', '—')})",
         "Regime":         str(latest.get("Regime", "Unknown")),
-        "OU Half-Life":   f"{latest.get('OU_Half_Life', 0):.0f}d",
+        "OU Half-Life":   f"{latest.get('OU_Half_Life', 0):.0f} sessions",
         "Hurst":          f"{latest.get('Hurst', 0.5):.2f}",
         "Market Entropy": f"{latest.get('Market_Entropy', 0.5):.2f}",
     })
     console.end_run()
 
-    # ─── The control rail ──────────────────────────────────────────────────
-    # Everything GLOBAL lives here — which model, what to do with the session,
-    # how the app looks. Everything LOCAL to a page (the chart window) lives on
-    # that page, in the panel header of the chart it reframes. A control's
-    # position is the only reliable statement of its scope, so the two are
-    # never mixed.
-    #
-    # Rail order is by frequency of use: Model (every few visits) → Session
-    # (occasionally) → Readout (read-only) → Appearance (almost never).
-    #
-    # st.navigation pins its page-nav to the TOP of the sidebar by design, so
-    # this content renders below it and `.nav-brand` is lifted above the nav
-    # by CSS.
-    with st.sidebar:
-        render_nav_brand()
-
-        st.markdown('<div class="sidebar-title">Model</div>', unsafe_allow_html=True)
-        _active = tuple(st.session_state["active_predictors"])
-        _shown = shown_profile(_active, available_predictors)
-        _keys = list(PREDICTOR_PROFILES) + ["custom"]
-        _labels = {k: PREDICTOR_PROFILES[k]["label"] for k in PREDICTOR_PROFILES}
-        _labels["custom"] = "Custom"
-        _chosen = st.selectbox(
-            "Predictor profile", options=_keys,
-            index=_keys.index(_shown) if _shown in _keys else len(_keys) - 1,
-            format_func=lambda k: (
-                _labels[k] if k == "custom"
-                else f"{_labels[k]} · {len(resolve_profile(k, available_predictors)[0])}"
-            ),
-            label_visibility="collapsed",
-            help="Preset predictor mixes. Custom opens the column picker on "
-                 "Configuration, which also carries each preset's recorded "
-                 "measurement.",
-        )
-        # Act only on a change the user made, i.e. a value other than the one
-        # the selector was opened at.
-        if _chosen != _shown:
-            if _chosen == "custom":
-                # The picker needs more width than the rail has, so it lives
-                # on Configuration: open it there (see the navigation below).
-                # Rerun at once, even when already there: the rail must
-                # re-render opened at Custom, or its next pick is lost.
-                st.session_state["predictor_profile"] = "custom"
-                st.session_state["_open_custom_picker"] = True
-                st.rerun()
-            else:
-                _preds, _ = resolve_profile(_chosen, available_predictors)
-                if _preds:
-                    _apply_profile(_chosen, tuple(_preds))
-
-        st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
-        if st.button("Refresh data", width="stretch"):
-            _clear_engine_caches()
-            _invalidate_engine_cache()
-            st.rerun()
-
-        # Freshness and the as-of date are the command bar's chip; the rail holds controls only.
-        _status_label, _status_tone = fmt.age_label(data_age)
-        _render_appearance_control()
+    _render_rail(available_predictors)
+    # Freshness and the as-of date are the command bar's chip; the rail holds controls only.
+    _status_label, _status_tone = fmt.age_label(data_age)
 
     # ─── Notices: computed once, rendered under the command bar ────────────
     # These used to render as full-width boxes at the very top of the page,
@@ -2053,7 +2075,7 @@ def main():
         _shell()
         _safe("Mood Engine", lambda: render_mood(
             mood_df, timeframes=TIMEFRAMES, mood_scale=MOOD_SCALE,
-            ou_proj_days=OU_PROJ_DAYS))
+            ou_proj_sessions=OU_PROJ_SESSIONS))
         _render_footer()
 
     def _page_analogs() -> None:
@@ -2064,7 +2086,7 @@ def main():
     def _page_drivers() -> None:
         _shell()
         _safe("Drivers", lambda: render_drivers(
-            raw_df, active_preds=selected_preds, non_predictor_cols=NON_PREDICTOR_COLS,
+            raw_df, active_preds=selected_preds, available_predictors=available_predictors,
             calculate_anchor_correlations=calculate_anchor_correlations,
             shannon_entropy=shannon_entropy))
         _render_footer()

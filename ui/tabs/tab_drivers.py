@@ -1,20 +1,17 @@
 """
-Arthagati — Drivers: which inputs carry the signal, and which are noise.
+Arthagati — Drivers: what the engine can be given, and what each column looks like.
 
-The engine exposes a ranked universe of candidate predictors, each with several
-measures — correlation against two anchors, entropy, coverage, a composite
-quality score, and whether it is currently active. That is a screener, and it
-gets a screener's interface: a filter bar, one dense table, tier badges.
-
-Quality is computed over EVERY eligible column, not just the active set. A
-panel whose stated job is to guide predictor selection could otherwise never
-recommend anything the user had not already selected.
+A screener over the columns the engine accepts: how closely each follows the
+valuation anchor, how noisy it is, how much of it there is, and how it ranked
+NIFTY's returns before the holdout. The columns it will not accept are listed
+separately with the reason, not ranked among those that can be chosen: several
+are built from NIFTY's own price and used to top the table.
 
 Reading order:
 
   1 SCAN     how large is the universe?    Predictor Universe
   2 SIGNAL   which columns rank?           Screen & Ranking
-  3 DETAIL   what does each anchor say?    Correlation by Anchor
+  3 DETAIL   what is left out, and why?    Excluded Columns
 """
 
 from __future__ import annotations
@@ -23,10 +20,12 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from ui import format as fmt
+import precedent as prec
+import validation as val
+from config import (
+    CIRCULAR_COLUMNS, DUPLICATE_COLUMNS, NON_PREDICTOR_COLS, PREDICTOR_MIN_COVERAGE,
+)
 from ui.components import (
-    render_chip,
-    render_control_hint,
     render_empty_state,
     render_kpi_strip,
     render_note,
@@ -34,17 +33,41 @@ from ui.components import (
     render_table_panel,
 )
 
-_TIER_LABEL = {"keep": "Keep", "useful": "Useful", "weak": "Weak", "nodata": "No data"}
+_TIER_LABEL = {"keep": "Keep", "useful": "Useful", "weak": "Weak"}
+
+#: Horizon of the development-window rho, in sessions: the one the score ranks best at.
+_DEV_H = 60
 
 
 def _tier(row, max_q: float) -> str:
-    if row["Coverage"] < 10:
-        return "nodata"
     if row["Quality"] >= max_q * 0.5 and row["Coverage"] > 50:
         return "keep"
     if row["Quality"] >= max_q * 0.2 and row["Coverage"] > 30:
         return "useful"
     return "weak"
+
+
+def _why_excluded(raw_df, column: str) -> str:
+    """The first eligibility rule a column fails, in the order the app applies them."""
+    if column in CIRCULAR_COLUMNS:
+        return "Computed from NIFTY's price, or from the anchor"
+    if column in DUPLICATE_COLUMNS:
+        return "Duplicates a spread the app derives"
+    col = raw_df[column]
+    coverage = float((col.notna() & (col != 0)).mean() * 100)
+    if coverage < PREDICTOR_MIN_COVERAGE:
+        return f"Filled on {coverage:.0f}% of days; {PREDICTOR_MIN_COVERAGE:.0f}% needed"
+    return "Too few distinct values to rank"
+
+
+def _dev_rho(raw_df, column: str) -> float:
+    """Spearman of the column with NIFTY's next ``_DEV_H`` sessions, before the holdout only."""
+    n = len(raw_df)
+    stop = n - int(round(n * val.HOLDOUT_FRACTION))
+    # Stop a horizon short, so no return used here reaches into the holdout.
+    window = slice(0, max(stop - _DEV_H, 0))
+    fwd = prec.forward_returns(raw_df["NIFTY"].to_numpy(dtype=float), _DEV_H)
+    return val._rho(raw_df[column].to_numpy(dtype=float)[window], fwd[window])
 
 
 def _quality_frame(raw_df, all_vars, pe_lookup, ey_lookup, entropy_fn) -> pd.DataFrame:
@@ -71,11 +94,12 @@ def _quality_frame(raw_df, all_vars, pe_lookup, ey_lookup, entropy_fn) -> pd.Dat
             # used to report 100% coverage.
             "Coverage": float((col.notna() & (col != 0)).mean() * 100),
             "Quality": float(avg * max(1.0 - entropy, 0.1)),
+            f"Dev rho +{_DEV_H}D": _dev_rho(raw_df, var),
         })
     return pd.DataFrame(rows).sort_values("Quality", ascending=False).reset_index(drop=True)
 
 
-def render(raw_df, *, active_preds, non_predictor_cols,
+def render(raw_df, *, active_preds, available_predictors,
            calculate_anchor_correlations, shannon_entropy) -> None:
     active = set(active_preds)
 
@@ -85,12 +109,11 @@ def render(raw_df, *, active_preds, non_predictor_cols,
            if not (col in raw_df.columns and raw_df[col].nunique() > 3
                    and raw_df[col].std() > 1e-6)]
 
-    all_vars = [c for c in raw_df.columns
-                if c not in non_predictor_cols and pd.api.types.is_numeric_dtype(raw_df[c])]
+    all_vars = list(available_predictors)
     if not all_vars:
         render_empty_state(
             "No eligible numeric columns",
-            "Every column in the sheet is an anchor, an index key, or non-numeric.",
+            "No column in the sheet passes the eligibility rules on Configuration.",
             eyebrow="Empty universe")
         return
 
@@ -110,13 +133,21 @@ def render(raw_df, *, active_preds, non_predictor_cols,
     q["Tier"] = q.apply(lambda r: _TIER_LABEL[_tier(r, max_q)], axis=1)
     q["State"] = np.where(q["Variable"].isin(active), "Active", "Off")
     counts = q["Tier"].value_counts().to_dict()
+    excluded = [c for c in raw_df.columns
+                if c not in NON_PREDICTOR_COLS and c not in all_vars
+                and pd.api.types.is_numeric_dtype(raw_df[c])]
+    # Where the sheet's Earnings Yield is 100/PE, as it normally is, a rank correlation
+    # with it is the PE one with its sign turned: a second column would say nothing new.
+    mirrored = bool(np.nanmax(np.abs(q["Rho PE"] + q["Rho EY"]), initial=0.0) < 0.01)
+    if mirrored:
+        q = q.drop(columns="Rho EY")
 
     # ── 1 · SCAN ──────────────────────────────────────────────────────────
     render_section_header(
         "Predictor Universe",
-        "Every eligible column ranked by the same shape the engine weights with: "
-        "|rho| against the PE and Earnings Yield anchors, penalised by the entropy "
-        "of its own increments.",
+        "Every column the engine accepts, ranked by the shape it weights with: how closely "
+        "the column follows the PE anchor, less how noisy its daily changes are. Quality is "
+        "likeness to valuation, not proof of an edge.",
         icon="database",
     )
     if bad:
@@ -127,17 +158,17 @@ def render(raw_df, *, active_preds, non_predictor_cols,
             "(1/PE × 100).")
     render_kpi_strip([
         {"label": "Universe", "value": str(len(q)),
-         "subtext": "eligible columns", "color_class": "neutral", "icon": "database"},
+         "subtext": "columns you can choose", "color_class": "neutral", "icon": "database"},
         {"label": "Active", "value": str(len(active)),
          "subtext": "feeding the engine", "color_class": "accent", "icon": "cpu"},
         {"label": "Keep", "value": str(counts.get("Keep", 0)),
-         "subtext": "high rho, low entropy", "color_class": "success", "icon": "check-circle"},
+         "subtext": "follows PE, low noise", "color_class": "success", "icon": "check-circle"},
         {"label": "Useful", "value": str(counts.get("Useful", 0)),
-         "subtext": "moderate signal", "color_class": "info", "icon": "circle"},
+         "subtext": "follows PE in part", "color_class": "info", "icon": "circle"},
         {"label": "Weak", "value": str(counts.get("Weak", 0)),
-         "subtext": "low signal or noisy", "color_class": "neutral", "icon": "minus-circle"},
-        {"label": "No data", "value": str(counts.get("No data", 0)),
-         "subtext": "coverage under 10%", "color_class": "warning", "icon": "alert-triangle"},
+         "subtext": "little likeness, or noisy", "color_class": "neutral", "icon": "minus-circle"},
+        {"label": "Excluded", "value": str(len(excluded)),
+         "subtext": "listed below, with why", "color_class": "neutral", "icon": "alert-triangle"},
     ], max_cols=6)
 
     # ── 2 · SIGNAL ────────────────────────────────────────────────────────
@@ -185,43 +216,30 @@ def render(raw_df, *, active_preds, non_predictor_cols,
             context=f"{len(view)} of {len(q)} · ranked by quality = |rho| × (1 − H)",
             chip=("FULL SAMPLE", "warning"),
             label_col="Variable",
-            sign_color_cols={"Rho PE", "Rho EY"},
+            sign_color_cols=set(),
             col_precision={"Rho PE": 2, "Rho EY": 2, "Entropy": 2,
-                           "Coverage": 0, "Quality": 3},
+                           "Coverage": 0, "Quality": 3, f"Dev rho +{_DEV_H}D": 2},
             max_height=520,
-            footer="Full-sample figures. The engine weights on WALK-FORWARD "
-                   "correlations blended across quarterly checkpoints, so its live "
-                   "coefficients differ in magnitude — read this as a ranking, not "
-                   "as the engine's weights.",
+            footer=("Rho PE, entropy and quality use the whole sheet; the engine's own weights "
+                    "are walk-forward, so they differ. "
+                    f"Dev rho: the column against NIFTY's next {_DEV_H} sessions, on the rows "
+                    "before the holdout only."
+                    + (" Earnings Yield is 100/PE, so correlations with it are these with the "
+                       "sign turned." if mirrored else "")),
         )
 
     # ── 3 · DETAIL ────────────────────────────────────────────────────────
+    if not excluded:
+        return
     render_section_header(
-        "Correlation by Anchor",
-        "Active predictors only, ranked by |rho| against each valuation anchor "
-        "separately. A column that loads on one anchor but not the other is doing "
-        "less work than its average suggests.",
-        icon="bar-chart",
+        "Excluded Columns",
+        "Numeric columns in the sheet the engine will not take, and the rule each one fails.",
+        icon="file-text",
         accent="violet",
     )
-    a1, a2 = st.columns(2, gap="small")
-    for col, anchor, title in ((a1, "NIFTY50_PE", "PE Ratio"),
-                               (a2, "NIFTY50_EY", "Earnings Yield")):
-        with col:
-            corrs = calculate_anchor_correlations(raw_df, anchor, list(active_preds))
-            if corrs is None or corrs.empty:
-                render_empty_state(
-                    f"No correlations against {title}",
-                    "The anchor column is missing from the sheet or carries no variance.",
-                    eyebrow=title)
-                continue
-            frame = (corrs.sort_values("correlation", key=abs, ascending=False)
-                     .rename(columns={"variable": "Variable", "correlation": "Rho"})
-                     .reset_index(drop=True))
-            render_table_panel(
-                frame, key=f"dr-anchor-{anchor.lower()}",
-                title=title,
-                context=f"Decay-weighted Spearman · {len(frame)} active",
-                label_col="Variable", sign_color_cols={"Rho"},
-                precision=2, max_height=340,
-            )
+    render_table_panel(
+        pd.DataFrame([{"Column": c, "Reason": _why_excluded(raw_df, c)} for c in excluded])
+        .sort_values(["Reason", "Column"]).reset_index(drop=True),
+        key="dr-excluded", label_col="Column",
+        context=f"{len(excluded)} columns", max_height=340,
+    )

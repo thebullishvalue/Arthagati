@@ -244,6 +244,8 @@ def _render_anchor(r: dict) -> None:
         f"sessions on average, against <strong>{fmt.pct(a_.get('mean'))}</strong> for all days; "
         f"{fmt.num(b_.get('up'), 0)}% of them were up, against {fmt.num(a_.get('up'), 0)}%. The deepest fall "
         f"inside the window averaged {fmt.pct(b_.get('worst_fall'))}, against {fmt.pct(a_.get('worst_fall'))}."
+        if b_.get("mean") is not None else
+        f"Too few {band} days here have a closed {ref}-session window to average what followed them."
     )
     if d_.get("mean") is not None and h_.get("mean") is not None:
         body += (f"<br><br>Before the holdout {band} days returned {fmt.pct(d_['mean'])} against "
@@ -256,8 +258,11 @@ def _render_anchor(r: dict) -> None:
         else:
             body += "The record above did not confirm the bands' order, so the gap is history, not a ranking."
     if t["episodes"] < prec.MIN_EPISODES:
-        body += (f"<br><br>Only <strong>{t['episodes']}</strong> completed {band} episodes before this one: a "
-                 "handful of events, not a rate.")
+        n_ep = t["episodes"]
+        body += (f"<br><br>There is no completed {band} episode before this one, so there is no precedent yet."
+                 if n_ep == 0 else
+                 f"<br><br>Only <strong>{n_ep}</strong> completed {band} episode{'' if n_ep == 1 else 's'} before "
+                 "this one: a handful of events, not a rate.")
     render_interpretation_card(f"{band} — {where}", body, color=_TONE[band] if held else "warning")
 
 
@@ -414,7 +419,7 @@ def _history_chart(mood_df: pd.DataFrame, r: dict) -> go.Figure:
         for e, s1, e1 in zip(eps, start, end):
             span = pd.date_range(s1, e1 - day, periods=max(2, min(60, e["span"] // 5 + 2)))
             fwd = " · ".join(f"+{h}D {fmt.pct(e['fwd'][str(h)]['mean'])}" for h in r["horizons"][:3])
-            label = (f"{band} · {_day(e['start'])} → {'today' if e['ongoing'] else _day(e['end'])}<br>"
+            label = (f"{band} · {_day(e['start'])} → {'today' if e['ongoing'] else _day(e['end']) + (' (could resume)' if e['open'] else '')}<br>"
                      f"{e['days']:,} sessions · {e['weight']:.1f}% of {band} days<br>followed by {fwd}")
             hx += list(span); hy += [band] * len(span); hc += [label] * len(span)
         fig.add_trace(go.Scatter(x=hx, y=hy, mode="markers", marker=dict(size=16, opacity=0), customdata=hc,

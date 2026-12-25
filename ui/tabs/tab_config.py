@@ -46,6 +46,7 @@ def _preset_frame(available: list[str], resolve, current: str) -> pd.DataFrame:
             "Profile": spec["label"],
             "Columns": len(present),
             "Missing": len(missing),
+            "Dev rho": float(m["dev_rho"]),
             "Holdout rho": float(m["holdout_rho"]),
             "vs −PE": float(m["holdout_rho"]) - float(base),
             "p": float(m["p_value"]),
@@ -122,16 +123,17 @@ def render(*, available_predictors, resolve_profile, detect_profile, shown_profi
          "value": PREDICTOR_PROFILES.get(detected, {}).get("label", "Custom"),
          "subtext": "matched exactly against this sheet", "color_class": "neutral",
          "icon": "layers"},
-        {"label": "Baseline rho", "value": fmt.rho(ctx["baseline_rho"]),
-         "subtext": "−PE alone, no engine", "color_class": "warning", "icon": "zap"},
+        {"label": "−PE alone, recorded", "value": fmt.rho(ctx["baseline_rho"]),
+         "subtext": f"holdout rho on {ctx['measured_date']}, no engine",
+         "color_class": "neutral", "icon": "zap"},
     ], max_cols=4)
 
     # ── 2 · SIGNAL ────────────────────────────────────────────────────────
     render_section_header(
         "Profile Comparison",
-        "Each preset carries the measurement recorded for it. These are a RECORD "
-        "from the reference sheet, not a live claim about the loaded data — "
-        "Validation re-measures whatever is actually active.",
+        "What each preset scored when it was last measured. Choose on development rho: "
+        "choosing on the holdout columns would make the holdout part of the choice, and "
+        "it could no longer test it. Validation re-measures the active set on today's sheet.",
         icon="target",
         accent="cyan",
     )
@@ -141,8 +143,8 @@ def render(*, available_predictors, resolve_profile, detect_profile, shown_profi
         context=f"Recorded {ctx['measured_date']} · {ctx['rows']:,} rows "
                 f"({ctx['span']}) · holdout {ctx['holdout']}",
         chip=("HISTORICAL RECORD", "warning"),
-        sign_color_cols={"Holdout rho", "vs −PE"},
-        col_precision={"Holdout rho": 3, "vs −PE": 3, "p": 3,
+        sign_color_cols={"vs −PE"},
+        col_precision={"Dev rho": 3, "Holdout rho": 3, "vs −PE": 3, "p": 3,
                        "Columns": 0, "Missing": 0},
         max_height=340,
     )
@@ -217,10 +219,8 @@ def render(*, available_predictors, resolve_profile, detect_profile, shown_profi
         pd.DataFrame([
             {"Rule": "Anchor or index key",
              "Effect": "Excluded — the score is measured against it"},
-            {"Rule": "Derived from NIFTY",
-             "Effect": "Excluded — would make the valuation score a function of the "
-                       "price it is scored against, so any measured edge would be "
-                       "partly price predicting itself"},
+            {"Rule": "Computed from NIFTY's price history",
+             "Effect": "Excluded — its edge would be partly price predicting itself"},
             {"Rule": "Duplicate of a derived column",
              "Effect": "Excluded — the loader derives it already"},
             {"Rule": "Coverage below threshold",

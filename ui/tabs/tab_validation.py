@@ -1,16 +1,16 @@
 """
 Arthagati — Validation: is any of this distinguishable from chance?
 
-Nothing here is fitted. The view reports a measurement made on a holdout the
-engine had no part in shaping, against a permutation null, alongside the null
-model the engine has to beat — the negated PE ratio, "cheap is good" with no
-engine at all. See validation.py for the measurements.
+Nothing here is fitted. The page answers two questions on the last 25% of the
+sheet: does the score rank what NIFTY does next better than chance, and does it
+do so better than the negated PE ratio — "cheap is good", with no engine at all.
+See validation.py for the measurements.
 
 Reading order:
 
   1 TRUST    can this be believed?      Out-of-Sample Verdict
   2 ANCHOR   what was measured?         Holdout, null and baseline
-  3 DETAIL   where does it live?        Holdout Rho by Horizon
+  3 DETAIL   where does it live?        Holdout Rho by Horizon, beside −PE
 """
 
 from __future__ import annotations
@@ -31,13 +31,59 @@ from ui.components import (
     render_section_header,
     render_table_panel,
 )
-from ui.theme import chart_color, chart_layout, chart_rgba, grid_rgba, style_axes
+from ui.theme import chart_layout, chart_rgba, grid_rgba, style_axes
 
 
 def _verdict_tone(v: str) -> str:
-    return {val.VERDICT_EDGE: "success",
-            val.VERDICT_NO_EDGE: "danger",
-            val.VERDICT_INSUFFICIENT: "warning"}.get(v, "neutral")
+    return {val.VERDICT_ABOVE: "success",
+            val.VERDICT_NO_EDGE: "danger"}.get(v, "warning")
+
+
+def _verdict_card(r: dict) -> tuple[str, str]:
+    """(title, body) for the verdict. Every claim in it is computed from the report."""
+    v = r["verdict"]
+    horizons = ", ".join(f"+{h}D" for h in r["validated_horizons"])
+    if v == val.VERDICT_INSUFFICIENT:
+        shortest = min(val.VERDICT_HORIZONS)
+        return "Not enough data to test", (
+            f"The holdout has {r['n_holdout']:,} rows, about "
+            f"{r['n_holdout'] / shortest:.1f} independent {shortest}-day windows. A verdict needs "
+            f"{val.MIN_INDEPENDENT_WINDOWS:.0f}: overlapping windows make a short holdout look "
+            "like far more evidence than it is.")
+    if v == val.VERDICT_NO_EDGE:
+        why = ("The score ranked NIFTY's next returns the wrong way round"
+               if r["holdout_rho"] < 0 else
+               "Shifting the score in time does as well, or the relationship is too small to matter")
+        return "No edge on this holdout", (
+            f"Rho <strong>{fmt.rho(r['holdout_rho'])}</strong> over {horizons}, p "
+            f"{fmt.pvalue(r['p_value'])}. {why}. Trying other predictor sets until one passes "
+            "here would not fix it: this window would then have chosen the set, and could no "
+            "longer test it.")
+    best = max(r["validated_horizons"], key=lambda h: r["per_horizon"][h])
+    body = (
+        f"<strong>Against chance, yes.</strong> A higher score has been followed by better NIFTY "
+        f"returns: mean Spearman rho <strong>{fmt.rho(r['holdout_rho'])}</strong> over {horizons}, "
+        f"strongest at +{best}D ({fmt.rho(r['per_horizon'][best])}), p {fmt.pvalue(r['p_value'])} "
+        f"against {r['n_permutations']} time-shifted copies of the score.<br><br>")
+    if v == val.VERDICT_UNCOMPARED:
+        return "Better than chance, not compared with PE", (
+            body + "There is no usable PE series to compare it with, so what the engine adds is unknown.")
+    against = (
+        f"The PE ratio alone, turned upside down with no engine, scores "
+        f"<strong>{fmt.rho(r['baseline_rho'])}</strong> on the same days. The engine is "
+        f"{fmt.num(abs(r['margin']), 3)} {'ahead' if r['margin'] >= 0 else 'behind'}, and did better in "
+        f"{r['blocks_ahead']} of the holdout's {r['n_blocks']} blocks")
+    if v == val.VERDICT_BELOW:
+        return "The score works, and PE alone works better", (
+            body + f"<strong>Against PE, no.</strong> {against}. What ranks returns here is the "
+            "valuation anchor. The engine turns it into a bounded score with bands and a range; "
+            "on this window that costs ranking power rather than adding it.")
+    if v == val.VERDICT_LEVEL:
+        return "The score works, no better than PE alone", (
+            body + f"<strong>Against PE, not shown.</strong> {against}: a lead that size could "
+            f"easily be luck (p {fmt.pvalue(r['margin_p'])}).")
+    return "The score works, and beats PE alone", (
+        body + f"<strong>Against PE, yes.</strong> {against} (p {fmt.pvalue(r['margin_p'])}).")
 
 
 @st.cache_data(max_entries=3, show_spinner=False)
@@ -59,39 +105,39 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame) -> None:
     with st.spinner("Scoring the holdout and running the permutation null…"):
         r = _run_validation(mood_df, pe)
 
-    margin = (r["holdout_rho"] - r["baseline_rho"]
-              if np.isfinite(r["baseline_rho"]) else float("nan"))
+    margin = r["margin"]
     p_ok = r["p_value"] <= val.GATE_MAX_P_VALUE
     enough = r["independent_windows"] >= val.MIN_INDEPENDENT_WINDOWS
 
     # ── 1 · TRUST ─────────────────────────────────────────────────────────
     render_section_header(
         "Out-of-Sample Verdict",
-        "Spearman rho on a window the engine had no part in shaping, scored once "
-        "after the fact against a permutation null and against the no-engine "
-        "baseline.",
+        "How well the score ranks what NIFTY does next on the last 25% of the sheet, "
+        "against chance and against the PE ratio with no engine. Re-scored on every "
+        "run, on a window that moves forward as rows are added.",
         icon="shield",
         accent="emerald",
     )
     render_kpi_strip([
         {"label": "Holdout rho", "value": fmt.rho(r["holdout_rho"]),
          "subtext": f"{r['n_holdout']:,} rows from {r['holdout_start']}",
-         "color_class": "success" if r["holdout_rho"] > 0 else "danger", "icon": "target"},
+         "color_class": "neutral" if r["holdout_rho"] > 0 else "danger", "icon": "target"},
         {"label": "Significance", "value": f"p {fmt.pvalue(r['p_value'])}",
          "subtext": f"vs {r['n_permutations']} circular shifts",
          "color_class": "success" if p_ok else "danger", "icon": "shield"},
         {"label": "vs −PE baseline",
          "value": fmt.rho(margin) if np.isfinite(margin) else "—",
-         "subtext": f"baseline {fmt.rho(r['baseline_rho'])} · no engine",
-         "color_class": "success" if np.isfinite(margin) and margin > 0.02 else "warning",
+         "subtext": f"PE alone {fmt.rho(r['baseline_rho'])}",
+         "color_class": ("neutral" if not np.isfinite(margin) else
+                         "success" if r["verdict"] == val.VERDICT_ABOVE else "warning"),
          "icon": "zap"},
         {"label": "Development rho", "value": fmt.rho(r["dev_rho"]),
-         "subtext": "in-sample, for contrast", "color_class": "neutral", "icon": "chart"},
+         "subtext": "the rows before the holdout", "color_class": "neutral", "icon": "chart"},
         {"label": "Indep. windows", "value": fmt.num(r["independent_windows"], 1),
          "subtext": f"gate at {val.MIN_INDEPENDENT_WINDOWS:.0f}",
          "color_class": "success" if enough else "warning", "icon": "layers"},
         {"label": "Verdict", "value": r["verdict"],
-         "subtext": "on validated horizons",
+         "subtext": "chance, then PE alone",
          "color_class": _verdict_tone(r["verdict"]), "icon": "check-circle"},
     ], max_cols=6)
 
@@ -99,99 +145,63 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame) -> None:
     validated = ", ".join(f"+{h}D" for h in r["validated_horizons"]) or "none"
     descriptive = ", ".join(f"+{h}D" for h in r["descriptive_horizons"])
 
-    if r["verdict"] == val.VERDICT_EDGE:
-        body = (
-            f"Mood Score ranks forward NIFTY returns on held-out data with mean "
-            f"Spearman <strong>rho {fmt.rho(r['holdout_rho'])}</strong> across "
-            f"{len(r['per_horizon'])} horizons, at <strong>p "
-            f"{fmt.pvalue(r['p_value'])}</strong> against {r['n_permutations']} "
-            "circularly shifted copies of itself. The relationship strengthens with "
-            "horizon: this is a positioning signal measured in months, not days."
-            "<br><br><strong>What it is not.</strong> The negated PE ratio alone — no "
-            "engine, no percentiles, no correlations — scores "
-            f"<strong>{fmt.rho(r['baseline_rho'])}</strong> on the same window. Most of "
-            "the edge belongs to the valuation anchor, not to the five-layer "
-            "pipeline. The engine's contribution is a bounded, comparable score and "
-            "its diagnostics, not additional rank information — which is why the "
-            "margin over this baseline is the honest measure of what the pipeline adds."
-        )
-        render_interpretation_card("Edge confirmed — with a caveat worth reading",
-                                   body, color="success")
-    elif r["verdict"] == val.VERDICT_INSUFFICIENT:
-        body = (
-            f"The holdout spans {r['independent_windows']:.1f} independent "
-            f"{max(r['horizons'])}-day windows; at least "
-            f"{val.MIN_INDEPENDENT_WINDOWS:.0f} are needed before a verdict means "
-            "anything. Forward windows overlap, so a short holdout carries far fewer "
-            "independent observations than it has rows. No verdict is issued rather "
-            "than a guess."
-        )
-        render_interpretation_card("Insufficient data to validate", body, color="warning")
-    else:
-        body = (
-            f"Holdout rho {fmt.rho(r['holdout_rho'])} at p {fmt.pvalue(r['p_value'])} — not "
-            "distinguishable from a circularly shifted copy of the same signal. On "
-            "this data and this predictor set the score carries no demonstrable "
-            "forward information. Drivers ranks the universe by the same quality "
-            "shape the engine weights with; a different predictor set is the next "
-            "thing to try."
-        )
-        render_interpretation_card("No demonstrable edge", body, color="danger")
+    title, body = _verdict_card(r)
+    render_interpretation_card(title, body, color=_verdict_tone(r["verdict"]))
 
     render_note(
-        f"The verdict is computed on <strong>{validated}</strong> — the horizons this "
-        f"holdout can support."
-        + (f" <strong>{descriptive}</strong> are shown below but not validated: a "
-           f"{r['n_holdout']:,}-row holdout carries too few independent windows at "
-           "that length to separate them from chance." if descriptive else "")
-        + " Nothing is fitted to the holdout; it is scored once, after the fact.")
+        f"The verdict uses <strong>{validated}</strong>"
+        + (f"; <strong>{descriptive}</strong> is shown below but not tested, because "
+           f"{r['n_holdout']:,} rows hold too few independent windows of that length"
+           if descriptive else "")
+        + ". Nothing is fitted to this window. Keep it that way: choose a profile on its "
+          "development rho, not on the numbers here, or they stop being a test.")
 
     # ── 3 · DETAIL ────────────────────────────────────────────────────────
     render_section_header(
         "Holdout Rho by Horizon",
-        "Where the signal lives. Bars for horizons the holdout cannot validate are "
-        "dimmed, so the chart cannot be read as claiming more than the test "
-        "established.",
+        "The engine beside the PE ratio alone, on the same days. Horizons outside the "
+        "verdict are dimmed.",
         icon="bar-chart",
         accent="cyan",
     )
     per = {int(k): float(v) for k, v in r["per_horizon"].items()}
     hs = sorted(per)
     validated_set = set(r["validated_horizons"])
-    colours = [
-        (chart_color("emerald") if per[h] > 0 else chart_color("rose"))
-        if h in validated_set
-        else (chart_rgba("emerald", 0.30) if per[h] > 0 else chart_rgba("rose", 0.30))
-        for h in hs
-    ]
-    fig = go.Figure(go.Bar(
-        x=[f"+{h}D{'' if h in validated_set else ' *'}" for h in hs],
-        y=[per[h] for h in hs], marker_color=colours, width=0.55,
-        text=[fmt.rho(per[h]) for h in hs], textposition="outside",
-        # The value above the tallest bar was clipped at the plot's top edge
-        # ("+0.618" lost its top half): the label may draw past the plot, and
-        # the axis keeps headroom for it so it never has to.
-        cliponaxis=False,
-        hovertemplate="%{x}  rho %{y:.3f}<extra></extra>"))
+    base = {int(k): float(v) for k, v in r["baseline_per_horizon"].items()}
+    x = [f"+{h}D{'' if h in validated_set else ' *'}" for h in hs]
+    fig = go.Figure()
+    for name, vals, colour in (("Mood Score", per, "accent"), ("−PE, no engine", base, "slate")):
+        if not vals:
+            continue
+        fig.add_trace(go.Bar(
+            x=x, y=[vals[h] for h in hs], name=name,
+            marker=dict(color=[chart_rgba(colour, 0.9 if h in validated_set else 0.3) for h in hs],
+                        line=dict(width=0)),
+            text=[fmt.rho(vals[h], 2) for h in hs], textposition="outside",
+            # The label may draw past the plot, and the axis keeps headroom so it never has to.
+            cliponaxis=False,
+            hovertemplate=name + " · %{x}  rho %{y:.3f}<extra></extra>"))
     fig.add_hline(y=0, line_color=grid_rgba(0.11), line_width=1)
-    fig.update_layout(**chart_layout(height=320, show_legend=False))
-    fig.update_layout(hovermode="closest")
+    fig.update_layout(**chart_layout(height=340, show_legend=True))
+    fig.update_layout(hovermode="closest", barmode="group", bargap=0.45, bargroupgap=0.08)
     style_axes(fig, y_title="Spearman rho")
-    _lo, _hi = min(min(per.values()), 0.0), max(max(per.values()), 0.0)
+    _all = [*per.values(), *base.values(), 0.0]
+    _lo, _hi = min(_all), max(_all)
     _pad = (_hi - _lo or 1.0) * 0.16
     fig.update_yaxes(range=[_lo - (_pad if _lo < 0 else 0.0), _hi + (_pad if _hi > 0 else 0.0)])
 
     render_chart_panel(
         fig, key="val-horizons",
-        context=f"Held-out window · validated {validated}",
+        context=f"From {r['holdout_start']} · verdict on {validated}",
         chip=(r["verdict"].upper(), _verdict_tone(r["verdict"])),
-        footer="Asterisk marks a descriptive, unvalidated horizon.",
+        footer="Asterisk: outside the verdict.",
     )
     render_table_panel(
-        pd.DataFrame([{"Horizon": f"+{h}D", "Holdout rho": per[h],
-                       "Status": "Validated" if h in validated_set else "Descriptive"}
+        pd.DataFrame([{"Horizon": f"+{h}D", "Mood Score": per[h],
+                       "−PE alone": base.get(h, np.nan), "Margin": per[h] - base.get(h, np.nan),
+                       "Status": "In the verdict" if h in validated_set else "Descriptive"}
                       for h in hs]),
         key="val-horizon-table", label_col="Horizon",
         context="One row per evaluated forward window",
-        sign_color_cols={"Holdout rho"}, precision=3, max_height=240,
+        sign_color_cols={"Margin"}, precision=3, max_height=240,
     )

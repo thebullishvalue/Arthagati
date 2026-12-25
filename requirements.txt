@@ -21,20 +21,23 @@
 # production in the first place.
 streamlit==1.52.2
 
+# Upper bounds stop at the next major version: an unattended rebuild should not be
+# the first run on one. pytest is the only extra needed for tests/.
+
 # Data manipulation
-pandas          >= 2.1.0
-numpy           >= 1.26.0
-scipy           >= 1.11.0
+pandas          >= 2.1.0, < 3
+numpy           >= 1.26.0, < 3
+scipy           >= 1.11.0, < 2
 
 # Charting
-plotly          >= 5.20.0
+plotly          >= 5.20.0, < 8
 
 # HTTP requests (Google Sheets via gviz API)
-requests        >= 2.31.0
+requests        >= 2.31.0, < 3
 
 # Timezone utilities
 pytz            >= 2024.1
 
 # Cross-platform ANSI colour support for the structured terminal logger
-colorama        >= 0.4.6
+colorama        >= 0.4.6, < 1
 

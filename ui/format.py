@@ -113,12 +113,6 @@ def pvalue(v) -> str:
     return "< 0.001" if p < 0.001 else f"{p:.3f}"
 
 
-def days(v) -> str:
-    if _isnull(v):
-        return DASH
-    return _m(f"{float(v):.0f}d")
-
-
 def when(v, fmt: str = "%d %b %Y") -> str:
     """A date. Unambiguous by construction — day, abbreviated month, year."""
     if _isnull(v):
