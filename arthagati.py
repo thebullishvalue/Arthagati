@@ -71,6 +71,7 @@ st.set_page_config(
 
 from ui.theme import (
     inject_css,
+    kept_appearance,
     progress_bar,
 )
 from ui.components import (
@@ -1953,7 +1954,7 @@ def theme_choice() -> str:
     error rather than a fallback.
     """
     choice = st.session_state.get(_THEME_CHOICE)
-    return choice if choice in APPEARANCES else APPEARANCES[0]
+    return choice if choice in APPEARANCES else kept_appearance(APPEARANCES)
 
 
 def _render_appearance_control() -> None:
