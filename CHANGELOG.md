@@ -7,6 +7,50 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.16.0] — 2026-12-25 — *The audit, resolved*
+A full audit of the system raised 29 findings; this release resolves them. The Mood Score, Anumaan, WaveTrend
+and Precedent series are unchanged to the last bit on the reference sheet. What changed is what is loaded, what
+is claimed, and what is shown.
+
+### Fixed
+- **An outage no longer lasts an hour.** A failed load was cached for `DATA_TTL`, and the screen that said to
+  press Refresh had no rail to press it on. Failures are raised and never cached, and the rail is drawn in every
+  state.
+- **The loader cleans before it fills.** Gaps were filled before the rows were sorted, so a sheet in descending
+  order carried later values into earlier rows; blank future rows became trading days; repeated dates were kept.
+- **A sheet without an anchor is refused, by name.** Earnings Yield is unknown where PE is, where it was 0.
+- **A revision to today's row reaches the engine.** The session cache was keyed on row count and end dates.
+- **Tape arrows and units.** Rates, yields and spreads move in basis points and A/D in its own units. The arrow is
+  the sign of the difference; a percentage change had it backwards whenever a spread was below zero. Repo, Fed
+  and India VIX, listed under names the sheet does not use, now appear.
+- The OU path is stepped in sessions, which its speed is estimated in, not calendar days. The OU columns hold each
+  row's own fit rather than today's fit on every row.
+- A band's stretch that has only just been left counts as one that could resume; Analogs' text reads properly
+  with no completed episode, or one.
+
+### Changed
+- **The verdict answers to PE as well as to chance.** The score beats chance (+0.455, p 0.005) and trails the PE
+  ratio with no engine (+0.604); the page called that "Edge Confirmed" in green. It now reads *Edge Below PE*,
+  with PE's bars beside the engine's. The test is one-sided, since an inverted score used to pass it, and the
+  verdict's horizons are fixed at +20D, +60D and +125D. Its text is computed from the numbers.
+- **Profile records re-measured** on 2026-12-24 with that test: all eight trail PE alone. Configuration shows
+  development rho, the column to choose on, and says why the holdout is not.
+- **Mood Engine claims less.** The "95% band" is the filter's band (the score is inside it on 88% of days);
+  crossovers are events rather than Bullish or Bearish; the Hurst and entropy cards use the Regime label's own
+  rule, where they contradicted it on 15% of days and entropy read Disordered on all of them.
+- **Drivers ranks what can be chosen** (37 columns) with each one's rho against NIFTY's next 60 sessions before
+  the holdout, and lists the other 28 with the reason. The Earnings Yield half, a mirror of PE, is gone.
+- The mood chart gives a phone 72% of its width, from 55%. Fonts are served by the app instead of Google.
+
+### Added
+- `tests/`: causality, determinism, loading, the verdict and the tape, on a synthetic sheet.
+- Upper bounds in `requirements.txt`.
+
+### Removed
+- `ui/charts.py`, `ui/panel.py` and `ui/tabs/tab_correlation.py`, which nothing imported.
+
+---
+
 ## [v2.15.1] — 2026-12-24 — *Episodes on lanes*
 ### Changed
 - **Band History draws each band's episodes on a lane of its own, under NIFTY.** It was one tape beneath NIFTY,

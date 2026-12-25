@@ -11,7 +11,8 @@ The [README](../README.md) is the overview; this is the detail.
 ┌─────────────────────────────────────────────────────────────────────┐
 │                     DATA INGESTION LAYER                            │
 │  Google Sheets (gviz API · env var coords) → CSV parse              │
-│  Forward-fill NaN · Derive term spreads · Auto-derive EY from PE    │
+│  Drop non-trading rows → sort → one row per date → forward-fill     │
+│  Derive term spreads · Auto-derive EY from PE                       │
 └────────────────────────────┬────────────────────────────────────────┘
                              │
                              ▼
@@ -42,9 +43,9 @@ The [README](../README.md) is the overview; this is the detail.
 │  SIGNAL VALIDATION       │  │   OUTPUT LAYER                     │
 │  (validation.py)         │  │                                    │
 │                          │  │   Mood · Anumaan · WaveTrend       │
-│  25% holdout · 90-day    │──┤   Diagnostics · Precedent          │
-│  embargo · permutation   │  │   (precedent.py) · Correlation     │
-│  null · −PE baseline     │  │   Predictor assessment             │
+│  Last 25% of the sheet · │──┤   Diagnostics · Precedent          │
+│  permutation null ·      │  │   (precedent.py) ·                 │
+│  −PE to beat             │  │   Predictor assessment             │
 └──────────────────────────┘  └────────────────────────────────────┘
 ```
 
@@ -70,8 +71,8 @@ Raw Data ──► L1: Walk-Forward Correlations ──► L2: Entropy Weighting
 - Half-life: `CORR_HALF_LIFE` = 504 days (~2 trading years)
 - **Strictly causal**: the statistics applied to segment *k* are estimated on
   data ending at checkpoint *k−1*. The score at time *t* is a function of
-  data up to *t* and nothing after it, which a regression test asserts to
-  1e-9 by perturbing future rows and checking the past does not move.
+  data up to *t* and nothing after it, which `tests/test_engine.py` asserts
+  to 1e-9 by cutting and by changing later rows and checking the past does not move.
 - Rows before `CORR_MIN_WARMUP` borrow the first checkpoint's statistics and
   are flagged `Is_Warmup`; every evaluation path excludes them
 - Weight blending across checkpoints (α ≈ 0.29, HL = 2) prevents discontinuous jumps
@@ -103,8 +104,9 @@ Raw Data ──► L1: Walk-Forward Correlations ──► L2: Entropy Weighting
 #### Layer 5 — Kalman Smoothing
 - 1D fading-memory Kalman filter (Sorenson-Sacks)
 - Harvey (1990) burn-in bootstrap: first 50 obs calibrated from first stable window
-- Confidence band: `tanh` soft-clip `±KALMAN_CI_Z × √variance` (~95% interval)
-- Tight band = confident reading; wide band = system is uncertain
+- Filter band: `tanh` soft-clip `±KALMAN_CI_Z × √variance` around the **filtered** score. It is the
+  filter's uncertainty about its own estimate, not an interval for the score: Mood_Score itself has been
+  inside it on about 88% of days. The chart's footer prints the live figure
 
 ---
 
@@ -127,8 +129,8 @@ wt2 = alma(wt1, 20, 0.85, 6)            // Signal line
 | **Source** | `Mood_Score` (engine output) |
 | **Signal line** | `ALMA(20, offset 0.85, sigma 6)` — matches `ta.alma` exactly |
 | **OB / OS** | **Calibrated from the data** — see below |
-| **Crossover signals** | ▲ green when WT1 crosses above WT2 · ▼ red when WT2 crosses above WT1 |
-| **WT1 − WT2 area fill** | Cyan, transparent (zero-baselined) |
+| **Crossovers** | Marked when WT1 falls below WT2 above zero, and when it rises above WT2 below zero. The triangle points the way the line turns on screen, in a neutral ink. They are events, not calls: the difference between what NIFTY did after one kind and after the other was not reliable before the holdout (+60D −0.2 pts) or on it (+20D p 0.16, +60D p 0.07) |
+| **WT1 − WT2 area fill** | Grey, transparent (zero-baselined) |
 | **Y-axis convention** | Reversed (negative on top) to match the Mood Score pane |
 
 **Why the bands are computed, not hardcoded.** The familiar ±80 / ±60 levels
@@ -189,47 +191,55 @@ against 80% and 20%, over every settled forecast and over the chart's window.
 
 ### Signal Validation
 
-Measures whether the Mood Score carries out-of-sample predictive power.
-Nothing is fitted, so there is nothing to overfit.
+Asks two questions of the score: does it rank what NIFTY does next better than chance, and does it
+do so better than the PE ratio it is built on? Nothing is fitted here.
 
 | Element | Detail |
 |---|---|
-| **Holdout** | final 25% of history, scored once |
-| **Statistic** | mean Spearman rho over 6 contiguous blocks x horizons |
-| **Null** | 200 circular shifts of the signal against the same returns |
-| **Baseline** | `−PE` — "cheap is good", no engine at all |
-| **Power floor** | verdict only at horizons with ≥10 independent forward windows |
+| **Holdout** | The last 25% of the loaded sheet, re-scored on every run. Its start moves forward as rows are added |
+| **Statistic** | Mean Spearman rho over 6 contiguous blocks × horizons |
+| **Against chance** | 200 circular shifts of the signal against the same returns. **One-sided**: the claim is that a high score precedes better returns, so a score that ranks them backwards has no edge however strongly it does it |
+| **Against PE** | `−PE`, "cheap is good" with no engine, scored on the same rows and horizons. The margin is tested by an exact sign-flip over the 6 blocks, so p cannot go below 1/64 |
+| **Verdict horizons** | +20D, +60D and +125D, each only when the holdout has ≥10 independent windows of that length. The set is fixed: it used to grow with the sheet, which moved the headline when nothing else had changed |
 
-Horizons longer than the holdout can support are reported as **descriptive**
-and marked `*` in the view — never folded into the verdict. On 20 years of
-NIFTY, a 1,246-row holdout supports +20D and +60D; +125D and +250D are shown
-but not validated.
+There is **no embargo** between the holdout and the rows before it. Nothing is fitted on those rows,
+so nothing can leak into the test; but the development rho's last forward windows do run into the
+holdout, so read it as "the earlier rows", not as a clean second test.
 
-**Result on the reference sheet** (NIFTY, 2006–2026, holdout 2021–2026):
+| Verdict | Meaning |
+|---|---|
+| **Edge Above PE** | Beats chance, and beats `−PE` with p ≤ 0.05 |
+| **Edge Not Above PE** | Beats chance; ahead of `−PE`, but by no more than luck could give |
+| **Edge Below PE** | Beats chance; `−PE` alone does better |
+| **No Edge** | Rho under 0.10, or p above 0.05 |
+| **Insufficient Data** | No horizon has ten independent windows |
+
+**Result on the reference sheet** (2006-06-08 → 2026-12-24, 2021-11-11 onward (1268 rows), Measured profile):
 
 ```
-verdict        Edge Confirmed
-holdout rho    +0.538   (p = 0.005, 200 permutations)
-−PE baseline   +0.532   margin +0.006
-by horizon     +20D +0.42   +60D +0.66   +125D +0.47*  +250D +0.64*
+verdict        Edge Below PE
+holdout rho    +0.455   (p = 0.005, 200 permutations, one-sided)
+−PE alone      +0.604   margin −0.149, ahead in 1 of 6 blocks
+by horizon     +20D +0.37   +60D +0.54   +125D +0.45   +250D +0.43*
+−PE alone      +20D +0.50   +60D +0.73   +125D +0.59   +250D +0.52*
 ```
 
-**Read the margin.** The edge is real and significant, and it is almost
-entirely the PE anchor. An ablation across the whole pipeline:
+**Read the margin.** The score's edge over chance is real, and it is the PE anchor's. In August 2026
+the two were level (+0.538 against +0.532, on +20D and +60D); four months of rows later PE alone is
+clearly ahead, on every profile. An ablation across the pipeline, **recorded in August 2026**, had
+already shown the layers adding no rank information:
 
-| Signal | dev rho | holdout rho |
+| Signal (August 2026) | dev rho | holdout rho |
 |---|---|---|
-| `−PE` level, no engine | +0.467 | **+0.549** |
+| `−PE` level, no engine | +0.467 | +0.549 |
 | PE percentile only (L3) | +0.326 | +0.543 |
 | PE+EY percentile base, no predictors | +0.327 | +0.543 |
 | Full engine, selected 4 predictors | +0.334 | +0.544 |
 | Full engine, all 37 eligible | +0.238 | +0.555 |
 | Full engine, breadth only | +0.141 | +0.434 |
 
-Every configuration lands between +0.53 and +0.55. The five layers do not add
-rank information over inverting the PE ratio. What they do add is a bounded,
-comparable score, a confidence band, an equilibrium and half-life, and regime
-context — which is a reasonable product, stated honestly.
+What the engine adds is a bounded, comparable score with fixed bands, an equilibrium and half-life,
+and a range. It does not add ranking power.
 
 ---
 
@@ -256,7 +266,7 @@ useful input.
 The quality gate rebuilt in v2.9.0 caught this every time and refused to
 activate. A component whose own gate rejects it on every real configuration
 is not a feature. The measurement apparatus it was built on — holdout,
-embargo, permutation null — survives as `validation.py`, pointed at the
+permutation null — survives as `validation.py`, pointed at the
 question the product actually needs answered.
 
 ### Precedent (the Analogs page)
@@ -275,8 +285,8 @@ fall of 10% or more. Each band is set beside **all days over the same history**:
 days around it, not with a forecast.
 
 **The test.** The holdout is Validation's last 25% of rows. A horizon is tested where the holdout holds at
-least ten non-overlapping windows (20, 60 and 125 sessions on the reference sheet); longer ones are shown and
-marked descriptive. The statistic is the Bullish-minus-Bearish spread over the tested horizons, each scaled by
+least ten non-overlapping windows, 20, 60 and 125 sessions at most (Validation's verdict horizons); +250D is
+shown and marked descriptive. The statistic is the Bullish-minus-Bearish spread over the tested horizons, each scaled by
 its spread of returns; its p-value is one-sided, against 200 circular shifts of the band labels within the
 holdout, each at least max(60, longest horizon) rows, so every shifted series keeps the bands' run lengths.
 The verdict is **Order Held** when the spread is positive before the holdout and on it at every tested horizon
@@ -313,14 +323,19 @@ on each day, the matches' forecast ranked what followed at IC −0.047 to −0.0
 
 ### Regime Detection
 
-Hurst exponent × entropy classifies the market into four quadrants:
+Hurst exponent × entropy classifies the score's recent behaviour into four quadrants:
 
-| Regime | Hurst | Entropy | Strategy Implication |
+| Regime | Hurst | Entropy | The score has been |
 |--------|-------|---------|---------------------|
-| **Trending** | high | low | Momentum strategies work |
-| **Volatile Trend** | high | high | Directional with large swings |
-| **Mean-Reverting** | low | low | Contrarian / range strategies |
-| **Choppy** | low | high | Hardest to trade — reduce size |
+| **Trending** | high | low | persistent and orderly |
+| **Volatile Trend** | high | high | persistent and noisy |
+| **Mean-Reverting** | low | low | reverting and orderly |
+| **Choppy** | low | high | reverting and noisy |
+
+The labels describe the score, not a strategy. Whether the score ranks returns better in one regime
+than another was measured, and the ordering flipped between the rows before the holdout and those
+on it (Volatile Trend went from worst to best), so no regime is a reason to trust it more. The two
+cards beside the label use the label's own rule, so they cannot contradict it.
 
 **Thresholds are relative and causal.** Both axes are split at their own
 *expanding median*, not at a fixed constant:
@@ -417,7 +432,7 @@ The gviz endpoint works without authentication.
 | `CORR_HALF_LIFE` | 504d | Spearman recency weight decay |
 | `PCT_HALF_LIFE` | 252d | Adaptive ECDF recency weight decay |
 | `MOOD_SCALE` | 30.0 | OU signal → mood score scaling |
-| `KALMAN_CI_Z` | 1.96 | Confidence band width (~95%) |
+| `KALMAN_CI_Z` | 1.96 | Filter band width, in the filter's own standard deviations |
 | `KALMAN_HALF_LIFE` | 126d | Kalman fading memory |
 | `CORR_MIN_WARMUP` | 252 | Warm-up length; earlier rows flagged `Is_Warmup` |
 | `CORR_REBALANCE_PERIOD` | 63 | Expanding-window rebalance interval |
@@ -430,12 +445,12 @@ The gviz endpoint works without authentication.
 | `ANUMAAN_COVER` | 80.0 | Anumaan cone coverage, percent |
 | `ANUMAAN_TOUCH` | 20.0 | Anumaan touch-level probability, percent |
 | `ANUMAAN_ETA` | 0.02 | Anumaan learning speed |
-| `CC_OB_LEVEL_1 / _2` | ±100 / ±80 | Calibrated Conviction reference bands |
-| `OU_PROJ_DAYS` | 90 | OU forward projection horizon |
-| `HOLDOUT_FRACTION` | 0.25 | Share of history withheld from the calibrator |
-| `GATE_MIN_HOLDOUT_IR` | 0.25 | Minimum holdout effect size to activate |
-| `GATE_MAX_P_VALUE` | 0.05 | Permutation-null threshold |
-| `GATE_MIN_INDEPENDENT_WINDOWS` | 10 | Power floor before a verdict is issued |
+| `OU_PROJ_SESSIONS` | 60 | Longest OU path drawn, in sessions |
+| `HOLDOUT_FRACTION` | 0.25 | Share of history Validation and Precedent test on |
+| `VERDICT_HORIZONS` | 20, 60, 125 | Horizons the verdict may use |
+| `GATE_MIN_RHO` | 0.10 | Smallest holdout rho worth calling an edge |
+| `GATE_MAX_P_VALUE` | 0.05 | Threshold for both tests |
+| `MIN_INDEPENDENT_WINDOWS` | 10 | Independent windows a horizon needs in the holdout |
 
 ### Predictor Profiles
 
@@ -443,25 +458,28 @@ Sidebar → Model Configuration → **Predictor Profile**. Each preset carries t
 out-of-sample measurement that justifies it, so the choice is made against
 evidence rather than a name.
 
-| Profile | n | Holdout ρ | vs −PE | Notes |
-|---|---:|---:|---:|---|
-| **Measured** *(default)* | 4 | **+0.538** | +0.006 | Greedy forward selection on 2006–2021, holdout scored once |
-| Rates & Liquidity | 8 | +0.492 | −0.040 | Thematic: policy rates and the yield curve |
-| Broad | 37 | +0.490 | −0.042 | Every eligible column; most dilution |
-| Valuation & Volatility | 5 | +0.473 | −0.059 | PB, DY, VIX, USDINR, real yield |
-| Legacy · v2.9 | 12 | +0.444 | −0.088 | The v2.9.0 default |
-| Classic · v2.8 | 14 | +0.432 | −0.100 | The originally shipped default |
-| Minimal | 1 | +0.418 | −0.114 | Strongest single predictor |
-| Breadth Only | 6 | +0.324 | −0.208 | Contrast — measurably the weakest |
-| **Custom…** | — | — | — | Hand-pick columns (staging → Apply) |
+| Profile | n | Development ρ | Holdout ρ | vs −PE |
+|---|---:|---:|---:|---:|
+| **Measured** *(default)* | 4 | +0.253 | +0.455 | −0.149 |
+| Rates & Liquidity | 8 | +0.221 | +0.408 | −0.196 |
+| Broad | 37 | +0.171 | +0.466 | −0.139 |
+| Valuation & Volatility | 5 | +0.107 | +0.488 | −0.116 |
+| Legacy · v2.9 | 12 | +0.127 | +0.483 | −0.121 |
+| Classic · v2.8 | 14 | +0.148 | +0.459 | −0.145 |
+| Minimal | 1 | +0.234 | +0.370 | −0.234 |
+| Breadth Only | 6 | +0.098 | +0.275 | −0.330 |
+| **Custom…** | — | — | — | — |
 
-All eight reach `p = 0.005`. Measured on the reference sheet — NIFTY, 4,985
-rows, 2006-06-08 → 2026-08-18, holdout 2021-08-05 onward (1,246 rows),
-validated at +20D and +60D against 200 circular-shift permutations. The
-`−PE` baseline over the same window is **+0.532**.
+All eight reach p = 0.005 against chance, and all eight trail `−PE` alone (+0.604). Measured on the
+reference sheet: 5,073 rows, 2006-06-08 → 2026-12-24, holdout 2021-11-11 onward (1268 rows), on
++20D, +60D, +125D, 200 permutations.
+
+**Choose on the development column.** Picking a profile because its holdout number is highest makes
+the holdout part of the choice, and it can no longer test it. Measured is the default because it leads
+on development.
 
 **These numbers are a record, not a live claim.** They were measured on one
-sheet on one date. The Signal Validation view re-measures whatever set is
+sheet on one date. The Validation page re-measures whatever set is
 actually active on whatever data is loaded — that is the number to trust.
 
 **Profiles only match when they resolve completely.** If a sheet is missing
@@ -482,45 +500,34 @@ were recorded under. A column is offered only if it is:
 - **not derived from NIFTY** — `RSI`, the MA family, `SPREAD90/200`, `OSC`,
   and the sheet's precomputed `COR.`/`DEV` pairs are withheld. A valuation
   score built partly from price, then scored against price returns, would
-  measure price predicting itself;
+  measure price predicting itself. `NIFTY50_PB` and `NIFTY50_DY` move with price too and are
+  allowed: like the PE anchor, they set price against a fundamental that the price history does not
+  contain. They overlap the anchor rather than add to it;
 - not a duplicate of something `load_data()` derives (`IN_YC (10-2)` and
   `US_YC (10-2)` duplicate the derived term spreads);
 - populated in ≥60% of rows and carrying ≥10 distinct values.
 
-On the reference sheet this takes 65 numeric columns down to 37.
+On the reference sheet this takes 65 numeric columns down to 37. The Drivers page ranks those 37
+and lists the other 28 with the rule each one fails.
 
 ## Key Features
 
 ### Engine-Output Session Cache
-`mood_df` is cached in `st.session_state` keyed by
-`(row count, first date, last date, sorted predictor set)`. View
-switches, timeframe button clicks, and expander toggles are
-**O(150 ms)** — only data refresh / predictor changes / data-age >14d
-trigger a full recompute.
+`mood_df` is cached in `st.session_state`, keyed by a hash of every value the engine reads and the
+predictor set. Switching page or window does not re-run the engine; a revised cell, even in today's
+row, does.
 
-### Cross-Session Profile Caching
-The Intelligence Mode profile (`profiles/active.json`) is reused across
-sessions as long as it remains *fresh*: same predictor count, data end
-≤14 days newer than fit time, profile age ≤14 days, **and a grade of
-Quality OK** — a profile that failed the gate is never treated as fresh.
+### Loading, and When It Fails
+Rows without a readable date or a NIFTY close are dropped, rows are sorted, a repeated date keeps its
+later row, and only then are gaps in the other columns carried forward. A sheet without `DATE`,
+`NIFTY` or `NIFTY50_PE` is refused with the missing column named. A failed load is never cached: the
+rail stays up, and **Refresh data** (or any rerun) tries again.
 
-> **Multi-user caveat.** `active.json` is a single file shared by every
-> session of a deployment. Set `ARTHAGATI_PROFILE_DIR` to isolate it. Reset
-> to Defaults is session-scoped and does not delete the shared file, which it
-> previously did — removing the calibrated profile for every concurrent user.
-
-### OU Forward Projection
-The mood chart extends a dotted line 90 days beyond the last data point
-showing the Ornstein-Uhlenbeck expected reversion path:
-`E[mood(t+n)] = μ + (mood_current − μ) · exp(−θ · n)`.
-
-### Kalman Confidence Bands
-A translucent band surrounds the mood score line showing ±1.96σ of the
-filter's estimate variance. A mood of +40 with tight bands is
-fundamentally different from +40 with wide bands.
-
-### Crossover Signals
-- **WaveTrend** — bullish (▲ at y=+70) and bearish (▼ at y=−70) WT1/WT2 crossover triangles
+### OU Path
+The dotted line past the last close is what the fitted Ornstein-Uhlenbeck model implies:
+`E[mood(t+n)] = μ + (mood_current − μ) · exp(−θ · n)`, with *n* in sessions. It is drawn a seventh of
+the window ahead, 60 sessions at most. It is not a tested forecast: at 60 sessions its error was 2%
+smaller than assuming no change.
 
 ### Data Staleness Warning
 If the most recent data point is more than `STALE_DATA_DAYS` (4) calendar
