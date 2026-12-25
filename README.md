@@ -6,7 +6,7 @@
 
 Valuation-Anchored Sentiment · Ornstein-Uhlenbeck · Kalman · Walk-Forward Spearman
 
-[![Version](https://img.shields.io/badge/version-2.17.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-2.18.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -29,7 +29,7 @@ produces five outputs:
 
 | Output | Range | Description |
 |--------|-------|-------------|
-| **Mood Score** | −100 to +100 | Correlation-weighted composite anchored to PE and Earnings Yield |
+| **Mood Score** | −100 to +100 | PE and Earnings Yield against their own history. The default profile, PE Only, stops there; the others blend in correlation-weighted predictors |
 | **WaveTrend** | (unbounded) | LazyBear oscillator on Mood Score with WT1/WT2 crossover signals |
 | **Anumaan** | σ | [`anumaan.pine`](https://github.com/thebullishvalue/Indicator) on the Mood Score: a learned 80% cone with touch levels, the surprise against it, trend and risk tapes, and its own calibration record. Drawn under the mood chart |
 | **Precedent** | — | What NIFTY did after the days read in each band, against all days over the same history, and whether the band order held out of sample. Shown on the Analogs page |

@@ -23,7 +23,7 @@ from __future__ import annotations
 # IDENTITY — single source of truth for every version string in the repo
 # ══════════════════════════════════════════════════════════════════════════════
 
-VERSION      = "v2.17.0"
+VERSION      = "v2.18.0"
 PRODUCT_NAME = "Arthagati"
 COMPANY      = "@thebullishvalue"
 
@@ -41,7 +41,8 @@ EXPECTED_COLUMNS: list[str] = [
     'PE_DEV', 'EY_DEV',
 ]
 
-# Default predictor set — chosen by measurement, not by argument.
+# The Measured profile's set — chosen by measurement, not by argument. It was the
+# default until v2.18.0, which made it PE Only (DEFAULT_PROFILE below).
 #
 # Selection protocol (research/): 65 sheet columns -> 37 eligible after
 # removing NIFTY-derived columns (a valuation score must not be a function of
@@ -237,6 +238,21 @@ PROFILE_MEASUREMENT_CONTEXT: dict = {
 }
 
 PREDICTOR_PROFILES: dict[str, dict] = {
+    "pe": {
+        "label":       "PE Only",
+        "blurb":       "The anchor with no predictors: the same engine reading PE and Earnings Yield alone. The default, and the baseline to hold the other sets against.",
+        "predictors":  [],
+        "measured": {
+            "n":            0,
+            "dev_rho":      0.1170,
+            "dev_p":        0.630,
+            "holdout_rho":  0.4568,
+            "chance_rho":   0.3808,
+            "p_value":      0.274,
+            "verdict":      "Not Established",
+            "per_horizon":  {20: 0.386, 60: 0.549, 125: 0.435, 250: 0.351},
+        },
+    },
     "measured": {
         "label":       "Measured",
         "blurb":       "Chosen by measurement: greedy forward selection on 2006–2021 alone. Rate and liquidity variables only.",
@@ -255,21 +271,6 @@ PREDICTOR_PROFILES: dict[str, dict] = {
             "p_value":      0.121,
             "verdict":      "Not Established",
             "per_horizon":  {20: 0.371, 60: 0.545, 125: 0.448, 250: 0.43},
-        },
-    },
-    "pe": {
-        "label":       "PE Only",
-        "blurb":       "The anchor with no predictors: the same engine reading PE and Earnings Yield alone. The baseline to hold the other sets against.",
-        "predictors":  [],
-        "measured": {
-            "n":            0,
-            "dev_rho":      0.1170,
-            "dev_p":        0.630,
-            "holdout_rho":  0.4568,
-            "chance_rho":   0.3808,
-            "p_value":      0.274,
-            "verdict":      "Not Established",
-            "per_horizon":  {20: 0.386, 60: 0.549, 125: 0.435, 250: 0.351},
         },
     },
     "rates": {
@@ -431,4 +432,4 @@ PREDICTOR_PROFILES: dict[str, dict] = {
     },
 }
 
-DEFAULT_PROFILE = "measured"
+DEFAULT_PROFILE = "pe"

@@ -1739,6 +1739,12 @@ def profile_applies(key: str, present) -> bool:
     return bool(present) or PREDICTOR_PROFILES.get(key, {}).get("predictors") == []
 
 
+def default_predictors(available: list[str]) -> tuple:
+    """The columns a first run starts on: the default profile's, or every eligible one if the sheet has none of them."""
+    present, _ = resolve_profile(DEFAULT_PROFILE, available)
+    return tuple(present) if profile_applies(DEFAULT_PROFILE, present) else tuple(available)
+
+
 def detect_profile(active: tuple, available: list[str]) -> str:
     """Name the preset matching the active set exactly, else 'custom'.
 
@@ -2125,7 +2131,6 @@ def main():
             _render_appearance_control()
         _hidden_pages(lambda: render_landing_page(
             version=VERSION,
-            n_predictors=len(DEPENDENT_VARS),
             sheet_configured=bool(SHEET_ID and SHEET_GID),
         ))
         return
@@ -2178,12 +2183,7 @@ def main():
     ]
     current_preds = st.session_state.get("active_predictors")
     if current_preds is None:
-        default_preds, _ = resolve_profile(DEFAULT_PROFILE, available_predictors)
-        if not default_preds:
-            default_preds = [p for p in DEPENDENT_VARS if p in available_predictors]
-        st.session_state["active_predictors"] = (
-            tuple(default_preds) if default_preds else tuple(available_predictors)
-        )
+        st.session_state["active_predictors"] = default_predictors(available_predictors)
         st.session_state.setdefault("predictor_profile", DEFAULT_PROFILE)
     else:
         valid = tuple(p for p in current_preds if p in available_predictors)

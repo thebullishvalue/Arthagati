@@ -229,7 +229,8 @@ holdout, so read it as "the earlier rows", not as a clean second test.
 | **No Edge** | Rho under 0.10, or the wrong way round |
 | **Insufficient Data** | No horizon has ten independent windows |
 
-**Result on the reference sheet** (2006-06-08 → 2026-12-24, 2021-11-11 onward (1268 rows), Measured profile):
+**Result on the reference sheet** (2006-06-08 → 2026-12-24, 2021-11-11 onward (1268 rows), Measured profile;
+the default's numbers are in the profile table below):
 
 ```
 verdict          Not Established
@@ -479,8 +480,8 @@ evidence rather than a name.
 
 | Profile | n | Development ρ | Dev p | Holdout ρ | By chance | p | vs −PE |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **Measured** *(default)* | 4 | +0.253 | 0.11 | +0.455 | +0.311 | 0.12 | −0.149 |
-| PE Only | 0 | +0.117 | 0.63 | +0.457 | +0.381 | 0.27 | −0.147 |
+| **PE Only** *(default)* | 0 | +0.117 | 0.63 | +0.457 | +0.381 | 0.27 | −0.147 |
+| Measured | 4 | +0.253 | 0.11 | +0.455 | +0.311 | 0.12 | −0.149 |
 | Rates & Liquidity | 8 | +0.221 | 0.20 | +0.408 | +0.331 | 0.29 | −0.196 |
 | Broad | 37 | +0.171 | 0.42 | +0.466 | +0.372 | 0.22 | −0.139 |
 | Valuation & Volatility | 5 | +0.107 | 0.74 | +0.488 | +0.398 | 0.21 | −0.116 |
@@ -495,11 +496,13 @@ markets; p is the share that did at least as well. `−PE` alone scores +0.604. 
 5,073 rows, 2006-06-08 → 2026-12-24, holdout 2021-11-11 onward (1268 rows), on +20D, +60D, +125D.
 
 **Choose on the development columns.** Picking a profile because its holdout number is highest makes
-the holdout part of the choice, and it can no longer test it. Measured is the default because it leads
-on development rho, though it was chosen on those rows, so its development p flatters it.
+the holdout part of the choice, and it can no longer test it. Measured leads on development ρ, though it
+was chosen on those rows, so its development p flatters it.
 
-**PE Only** runs the same engine with no predictors: the PE and Earnings Yield percentile, rescaled and
-filtered as in every other profile. It is there to hold the others against, not as a better score.
+**PE Only is the default** (since v2.18.0). It runs the same engine with no predictors: the PE and Earnings
+Yield percentile, rescaled and filtered as in every other profile, with Layers 1 and 2 idle. It is the simplest
+reading, not the best-measured one: Measured has the lower p on both windows. Every other profile adds
+predictors to it.
 
 **These numbers are a record, not a live claim.** They were measured on one
 sheet on one date. The Validation page re-measures whatever set is

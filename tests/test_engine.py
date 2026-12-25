@@ -59,5 +59,6 @@ def test_the_pe_profile_is_a_score_and_a_named_profile(app, sheet):
     assert mood.std() > 5 and pd.Series(mood).corr(-df["NIFTY50_PE"], method="spearman") > 0.3
     available = ["SPREAD_02Y", "CRR"]
     assert app.resolve_profile("pe", available) == ([], []) and app.detect_profile((), available) == "pe"
+    assert app.DEFAULT_PROFILE == "pe" and app.default_predictors(available) == ()
     # A preset whose columns are all absent has failed to resolve; it is not the PE profile.
     assert app.profile_applies("pe", []) and not app.profile_applies("minimal", [])

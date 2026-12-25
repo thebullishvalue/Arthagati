@@ -43,6 +43,7 @@ from config import (
     ANUMAAN_COVER,
     ANUMAAN_H,
     PREDICTOR_PROFILES,
+    DEFAULT_PROFILE,
     PROFILE_MEASUREMENT_CONTEXT,
     MOOD_BAND_INNER,
 )
@@ -130,7 +131,7 @@ _OUTCOMES = (
 )
 
 
-def render_landing_page(version: str, n_predictors: int, sheet_configured: bool) -> None:
+def render_landing_page(version: str, sheet_configured: bool) -> None:
     ctx = PROFILE_MEASUREMENT_CONTEXT
 
     render_header(
@@ -206,10 +207,10 @@ def render_landing_page(version: str, n_predictors: int, sheet_configured: bool)
              "subtext": "Each carrying the out-of-sample correlation it actually "
                         "achieved on the reference sheet, alongside the no-engine "
                         "baseline it has to beat"},
-            {"label": "Default Predictors", "value": str(n_predictors),
-             "subtext": "Macro, breadth and valuation series. NIFTY-derived columns are "
-                        "withheld — using one would make the score a function of the "
-                        "price it is scored against"},
+            {"label": "Default Profile", "value": PREDICTOR_PROFILES[DEFAULT_PROFILE]["label"],
+             "subtext": "PE and Earnings Yield, no predictors. The other profiles add macro, "
+                        "breadth and valuation series. Columns computed from NIFTY's price "
+                        "are withheld"},
             {"label": "Daily History Per Run", "value": "~20y",
              "subtext": f"Walk-forward throughout: statistics for a segment are "
                         f"estimated on data through the previous checkpoint, "

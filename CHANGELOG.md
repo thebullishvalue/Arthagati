@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.18.0] — 2026-12-25 — *PE Only by default*
+### Changed
+- **PE Only is the default profile.** A first run reads PE and Earnings Yield alone. Every other profile, Measured
+  included, is one pick away in the rail and scores exactly as before. On the reference sheet the first reading moves
+  from +38.2 to +23.1, still Bullish; Validation reads *Not Established* on both, and Analogs moves from *Not
+  Established* to *No Order*.
+- The landing page names the default profile where it counted default predictors.
+
+---
+
 ## [v2.17.0] — 2026-12-25 — *What chance scores*
 Validation and Analogs compared the score with copies of itself shifted in time. That null was wrong for a score
 built on PE, and it made both verdicts too kind. The Mood Score of all eight existing profiles is unchanged to the
