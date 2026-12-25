@@ -1,0 +1,18 @@
+memory, spliced, direct: dev hold | holdout bear/neut/bull | spreads dev/hold | p
+252 0.202 0.557 139 717 412 +0.4 +3.1 +8.9 +26.5 | +2.9 +5.7 +8.7 +11.9 0.02 today 18.5
+378 0.221 0.577 69 835 364 +1.0 +3.9 +10.8 +28.8 | +3.6 +7.4 +13.6 +14.6 0.002 today 21.9
+504 0.231 0.586 63 915 290 +1.4 +4.2 +11.5 +29.2 | +3.6 +7.8 +13.5 +12.5 0.025 today 22.2
+756 0.241 0.593 82 1028 158 +1.6 +4.3 +12.1 +29.0 | +4.0 +6.5 +10.6 +4.4 0.087 today 19.0
+1008 0.246 0.595 134 1058 76 +1.7 +4.2 +12.1 +28.4 | +5.1 +8.2 +9.1 +nan 0.03 today 15.2
+1260 0.248 0.597 193 1037 38 +1.8 +4.1 +12.1 +28.2 | +6.6 +nan +nan +nan 0.002 today 12.0
+
+price only, no valuation: val.score_window on H
+  -PE                dev +0.298 hold +0.604
+  -NIFTY level       dev +0.371 hold +0.544
+  -NIFTY/200d mean   dev +0.132 hold +0.515
+  1y pct of -NIFTY   dev +0.211 hold +0.498
+  5y pct of -NIFTY   dev +0.236 hold +0.518
+  +EPS               dev -0.129 hold +0.190
+  random market, holdout −price: mean +0.516 sd 0.094 95th +0.651; real +0.544; share ≥ real 0.437
+  random market, dev −price: mean +0.376 sd 0.081 95th +0.508; real +0.371; share ≥ real 0.543
+  random market, holdout −price/EPS: mean +0.519 sd 0.085 95th +0.638; real +0.604; share ≥ real 0.187

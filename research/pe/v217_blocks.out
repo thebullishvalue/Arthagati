@@ -1,0 +1,4 @@
+block  20: 2000 markets, 1600 with both sides | Validation p 0.122 | Analogs p 0.069 | raw points p +20D 0.256 +60D 0.206 +125D 0.264
+block   5: 500 markets, 404 with both sides | Validation p 0.094 | Analogs p 0.047 | raw points p +20D 0.276 +60D 0.203 +125D 0.254
+block  60: 500 markets, 407 with both sides | Validation p 0.124 | Analogs p 0.081 | raw points p +20D 0.229 +60D 0.198 +125D 0.284
+block 125: 500 markets, 399 with both sides | Validation p 0.122 | Analogs p 0.050 | raw points p +20D 0.232 +60D 0.190 +125D 0.240

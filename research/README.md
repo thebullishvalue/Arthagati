@@ -1,16 +1,22 @@
-# Research: basket audit, anchor study and analogs study
+# Research: basket audit, anchor study, analogs study and PE study
 
-Three studies of the Mood Score against forward NIFTY 50 returns, run on the
-reference sheet (5,058 rows, 2006-06-08 → 2026-12-03). This branch,
+> **Read this first.** The first three studies judge a score by its rho inside short blocks, and by p-values against
+> shifted copies of itself. The fourth found that a score built on PE does well on that measure even in a market
+> nothing predicts. The first three reports are kept as written. Treat their "edge", "held out of sample" and
+> "beats" claims as unproven, and their p-values as too small.
+
+Four studies of the Mood Score against forward NIFTY 50 returns. The first three ran on the
+reference sheet at 5,058 rows (2006-06-08 → 2026-12-03), the fourth at 5,073 (to 2026-12-24). This branch,
 `research/v2.14.0`, also holds the engine that the second study led to; that
-engine is not on `main`. `main` is on v2.15.0, which rebuilt the Analogs page
-on the third study.
+engine is not on `main`. v2.15.0 on `main` rebuilt the Analogs page on the third
+study, and v2.17.0 replaced the test on the fourth.
 
 | Report | Question | Answer, in one line |
 |---|---|---|
 | [BASKET_AUDIT.md](BASKET_AUDIT.md) | Which predictors, and which profiles, have a measured edge? | None beats the PE anchor alone. Measured wins 32/32 development re-cuts but 4/21 holdout re-cuts. |
 | [ANCHOR_STUDY.md](ANCHOR_STUDY.md) | Can the anchor itself be read better? ("Study B") | Yes: 5-year memory, a fixed probit scale instead of the OU rescale, and a splice across the 2021-03-31 PE break. |
 | [ANALOGS_STUDY.md](ANALOGS_STUDY.md) | Do the Analogs page's matches say what happens next, and what can a valuation regime claim instead? | No: the matches ranked what followed below the average of random past dates at every horizon, and below all 20 random draws at +20D. As a level no regime forecast beat the historical average robustly; the bands' order held out of sample (Bullish − Bearish +8.4 pts at +60D on the holdout, p 0.005). v2.15.0 is built on that. |
+| [PE_STUDY.md](PE_STUDY.md) | Should a PE-only profile be the default, and with what memory and rescaling? | Not shown. Longer memory without the rescale ranks better, but random markets gain about two thirds as much. The test itself was at fault: Measured goes from p 0.005 to 0.121, and Analogs to 0.069. |
 
 v2.14.0 (commit `41d5a89`) is Study B implemented with the profiles kept. With
 B, every profile improves on the app's own single holdout cut (Measured
@@ -38,7 +44,9 @@ The scripts load the app's own functions, so the engine version matters.
 | **v2.13.4** (`31edd6e`) | every script in `basket/`, and in `anchor/`: `grid`, `wf`, `display`, `bandret`, `bands2`, `downstream`, `preds_new` |
 | **v2.14.0** (this branch) | `anchor/verify_impl.py`, `anchor/measure_profiles.py`, `anchor/robust_B.py` |
 | **v2.13.14** (`a4858ba`) | every script in `analogs/` except `a15_verdicts.py` |
-| **v2.15.0** or later (`main`) | `analogs/a15_verdicts.py` |
+| **v2.15.0** to v2.16.0 | `analogs/a15_verdicts.py` |
+| **v2.16.0** (`2e63f06`) | every script in `pe/` except `v217.py` |
+| **v2.17.0** (`416d62b`) or later (`main`) | `pe/v217.py` |
 
 To get a v2.13.4 checkout next to this one:
 
@@ -49,7 +57,7 @@ export ARTHAGATI_REPO=$(cd ../arthagati-v2.13.4 && pwd)   # unset it for the v2.
 
 ## Run order
 
-Run each script from its own folder (`cd research/basket`, `cd research/anchor`, `cd research/analogs`):
+Run each script from its own folder (`cd research/basket`, `cd research/anchor`, `cd research/analogs`, `cd research/pe`):
 they read their inputs with relative paths.
 
 **1. Caches, on v2.13.4**
@@ -99,7 +107,21 @@ they read their inputs with relative paths.
 
 The order and each script's inputs are in the report's Scripts section. In short: `a01_engine.py`, `pe.py` and
 `a12_profiles.py` build the caches; `a02`–`a07` test the old matcher; `a08`–`a14` test regimes and the band order;
-`a15_verdicts.py` runs the app's own verdict per profile and needs a v2.15.0+ checkout.
+`a15_verdicts.py` runs the app's own verdict per profile and needs a v2.15.0 to v2.16.0 checkout.
+
+**6. PE study (PE_STUDY.md), on v2.16.0, then v2.17.0**
+
+Always set `ARTHAGATI_REPO` for these: they have no default. Each `.out` file is the script's output.
+
+| Script | What it measures | Needs |
+|---|---|---|
+| `s1.py` | Memory × rescaling × splice for a PE-only score, the rescale taken apart, and a walk-forward choice. | |
+| `s2.py` | The v2.16.0 verdicts, band shares, Anumaan and a yearly bootstrap for each reading. | |
+| `s3.py` | Band order by threshold, against shifted labels. | `V.pkl` from `s2.py` |
+| `s4.py` | Memory against Precedent, and the first random markets. | `V.pkl` |
+| `s5.py 400`, then `s5r.py` | Every reading on 400 random markets, and its table (`s5.out`). | |
+| `s6.py` | Differences between readings against random markets, and other block lengths. | `s5.pkl` |
+| `v217.py` | The v2.17.0 app's verdicts per profile (`v217.out`), and `v217.py blocks` for block length (`v217_blocks.out`). | v2.17.0 |
 
 ## Method, in brief
 
@@ -112,6 +134,7 @@ The order and each script's inputs are in the report's Scripts section. In short
   This rule was fixed before the results were seen.
 - **Selection:** settings are chosen on past data only (walk-forward) and
   judged on data the choice never saw.
+- **PE study:** the null is 400 markets redrawn from NIFTY's own daily returns, with the engine run on each.
 - **Analogs study:** every forecast is rebuilt on each day from data known that
   day and scored against the plain historical average known that day. The band
   order is tested against 200 circular shifts of the band labels, which keep how
