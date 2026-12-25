@@ -23,7 +23,7 @@ from __future__ import annotations
 # IDENTITY — single source of truth for every version string in the repo
 # ══════════════════════════════════════════════════════════════════════════════
 
-VERSION      = "v2.16.0"
+VERSION      = "v2.17.0"
 PRODUCT_NAME = "Arthagati"
 COMPANY      = "@thebullishvalue"
 
@@ -60,9 +60,9 @@ EXPECTED_COLUMNS: list[str] = [
 # univariate screen (rho +0.10 to +0.14 against +0.29 for SPREAD_02Y) and a
 # breadth-only engine scored lowest of every set on the holdout.
 #
-# Honest caveat: most of the development improvement did not transfer, and no
-# predictor set beats −PE alone on the holdout as last measured (see
-# PREDICTOR_PROFILES). The edge belongs to the PE anchor, not to the mix.
+# Honest caveat: most of the development improvement did not transfer. Against
+# markets nothing predicts (random_market.py) no set's holdout edge is
+# established, −PE's included, and none beats −PE (see PREDICTOR_PROFILES).
 DEPENDENT_VARS: list[str] = [
     'SPREAD_02Y',        # India 2Y minus US 2Y — cross-market policy spread
     'US_TERM_SPREAD',    # US 10Y - 2Y, derived in load_data()
@@ -216,13 +216,13 @@ STALE_DATA_DAYS = 4      # calendar-day age before the staleness banner fires
 # Presets for the sidebar dropdown, each carrying the measurement that
 # justifies it. The numbers below were recorded on the reference sheet
 # (see PROFILE_MEASUREMENT_CONTEXT) — they are a RECORD, not a live claim.
-# In August 2026 the default was level with −PE (+0.538 against +0.532); four
-# months of rows later every set is behind it.
+# p-values are the share of random markets that rank at least as well as the
+# sheet does (random_market.py); chance_rho is what those markets average.
 # The Validation page re-measures whatever set is actually active.
 #
 # `predictors = None` means "every eligible column in the loaded sheet",
-# resolved at runtime. Names absent from a sheet are dropped with a note
-# rather than causing an error.
+# resolved at runtime; an empty list means PE alone. Names absent from a sheet
+# are dropped with a note rather than causing an error.
 
 PROFILE_MEASUREMENT_CONTEXT: dict = {
     "sheet":         "NIFTY · reference sheet",
@@ -233,7 +233,7 @@ PROFILE_MEASUREMENT_CONTEXT: dict = {
     "descriptive":   "+250D — outside the verdict",
     "baseline_rho":  0.6042,   # -PE alone, no engine, same days
     "measured_date": "2026-12-24",
-    "permutations":  200,
+    "markets":       1000,
 }
 
 PREDICTOR_PROFILES: dict[str, dict] = {
@@ -249,10 +249,27 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "measured": {
             "n":            4,
             "dev_rho":      0.2529,
+            "dev_p":        0.111,
             "holdout_rho":  0.4547,
-            "p_value":      0.005,
-            "verdict":      "Edge Below PE",
+            "chance_rho":   0.3108,
+            "p_value":      0.121,
+            "verdict":      "Not Established",
             "per_horizon":  {20: 0.371, 60: 0.545, 125: 0.448, 250: 0.43},
+        },
+    },
+    "pe": {
+        "label":       "PE Only",
+        "blurb":       "The anchor with no predictors: the same engine reading PE and Earnings Yield alone. The baseline to hold the other sets against.",
+        "predictors":  [],
+        "measured": {
+            "n":            0,
+            "dev_rho":      0.1170,
+            "dev_p":        0.630,
+            "holdout_rho":  0.4568,
+            "chance_rho":   0.3808,
+            "p_value":      0.274,
+            "verdict":      "Not Established",
+            "per_horizon":  {20: 0.386, 60: 0.549, 125: 0.435, 250: 0.351},
         },
     },
     "rates": {
@@ -271,9 +288,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "measured": {
             "n":            8,
             "dev_rho":      0.2212,
+            "dev_p":        0.200,
             "holdout_rho":  0.4080,
-            "p_value":      0.005,
-            "verdict":      "Edge Below PE",
+            "chance_rho":   0.3314,
+            "p_value":      0.288,
+            "verdict":      "Not Established",
             "per_horizon":  {20: 0.338, 60: 0.48, 125: 0.407, 250: 0.344},
         },
     },
@@ -284,9 +303,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "measured": {
             "n":            37,
             "dev_rho":      0.1712,
+            "dev_p":        0.425,
             "holdout_rho":  0.4656,
-            "p_value":      0.005,
-            "verdict":      "Edge Below PE",
+            "chance_rho":   0.3718,
+            "p_value":      0.219,
+            "verdict":      "Not Established",
             "per_horizon":  {20: 0.371, 60: 0.569, 125: 0.457, 250: 0.43},
         },
     },
@@ -303,9 +324,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "measured": {
             "n":            5,
             "dev_rho":      0.1068,
+            "dev_p":        0.737,
             "holdout_rho":  0.4878,
-            "p_value":      0.005,
-            "verdict":      "Edge Below PE",
+            "chance_rho":   0.3976,
+            "p_value":      0.214,
+            "verdict":      "Not Established",
             "per_horizon":  {20: 0.421, 60: 0.607, 125: 0.434, 250: 0.515},
         },
     },
@@ -329,9 +352,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "measured": {
             "n":            12,
             "dev_rho":      0.1272,
+            "dev_p":        0.637,
             "holdout_rho":  0.4828,
-            "p_value":      0.005,
-            "verdict":      "Edge Below PE",
+            "chance_rho":   0.3843,
+            "p_value":      0.197,
+            "verdict":      "Not Established",
             "per_horizon":  {20: 0.39, 60: 0.585, 125: 0.473, 250: 0.519},
         },
     },
@@ -357,9 +382,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "measured": {
             "n":            14,
             "dev_rho":      0.1483,
+            "dev_p":        0.535,
             "holdout_rho":  0.4588,
-            "p_value":      0.005,
-            "verdict":      "Edge Below PE",
+            "chance_rho":   0.3792,
+            "p_value":      0.266,
+            "verdict":      "Not Established",
             "per_horizon":  {20: 0.353, 60: 0.556, 125: 0.468, 250: 0.479},
         },
     },
@@ -372,9 +399,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "measured": {
             "n":            1,
             "dev_rho":      0.2335,
+            "dev_p":        0.092,
             "holdout_rho":  0.3701,
-            "p_value":      0.005,
-            "verdict":      "Edge Below PE",
+            "chance_rho":   0.2439,
+            "p_value":      0.146,
+            "verdict":      "Not Established",
             "per_horizon":  {20: 0.271, 60: 0.444, 125: 0.395, 250: 0.296},
         },
     },
@@ -392,9 +421,11 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "measured": {
             "n":            6,
             "dev_rho":      0.0981,
+            "dev_p":        0.612,
             "holdout_rho":  0.2745,
-            "p_value":      0.005,
-            "verdict":      "Edge Below PE",
+            "chance_rho":   0.2315,
+            "p_value":      0.351,
+            "verdict":      "Not Established",
             "per_horizon":  {20: 0.243, 60: 0.342, 125: 0.238, 250: 0.297},
         },
     },

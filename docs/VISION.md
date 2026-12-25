@@ -302,8 +302,9 @@ negative serves none of them — it is decoration that reads as evidence, which
 is worse than no statistic at all.
 
 The replacement follows from the same rule. A holdout the search never sees, a
-purge gap at least as long as the label horizon, and a permutation null are
-the minimum needed for the number to mean what the UI says it means. And when
+purge gap at least as long as the label horizon, and a null that earns whatever
+the score earns for free are the minimum needed for the number to mean what the
+UI says it means. And when
 the available history cannot support the test — fewer than ten independent
 forward windows — the honest output is *Insufficient Data*, not a verdict.
 

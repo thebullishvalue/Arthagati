@@ -4,12 +4,14 @@ Arthagati — Validation: is any of this distinguishable from chance?
 Nothing here is fitted. The page answers two questions on the last 25% of the
 sheet: does the score rank what NIFTY does next better than chance, and does it
 do so better than the negated PE ratio — "cheap is good", with no engine at all.
-See validation.py for the measurements.
+Chance is the same engine run on markets nothing predicts (random_market.py): a
+score built on PE earns a good part of its rho there too. See validation.py for
+the measurements.
 
 Reading order:
 
   1 TRUST    can this be believed?      Out-of-Sample Verdict
-  2 ANCHOR   what was measured?         Holdout, null and baseline
+  2 ANCHOR   what was measured?         Holdout, random markets and baseline
   3 DETAIL   where does it live?        Holdout Rho by Horizon, beside −PE
 """
 
@@ -43,6 +45,7 @@ def _verdict_card(r: dict) -> tuple[str, str]:
     """(title, body) for the verdict. Every claim in it is computed from the report."""
     v = r["verdict"]
     horizons = ", ".join(f"+{h}D" for h in r["validated_horizons"])
+    share = r["p_value"]
     if v == val.VERDICT_INSUFFICIENT:
         shortest = min(val.VERDICT_HORIZONS)
         return "Not enough data to test", (
@@ -50,48 +53,65 @@ def _verdict_card(r: dict) -> tuple[str, str]:
             f"{r['n_holdout'] / shortest:.1f} independent {shortest}-day windows. A verdict needs "
             f"{val.MIN_INDEPENDENT_WINDOWS:.0f}: overlapping windows make a short holdout look "
             "like far more evidence than it is.")
+    chance = (
+        f"The same engine run on {r['n_markets']:,} markets nothing predicts averages "
+        f"<strong>{fmt.rho(r['chance_rho'])}</strong>, because a score built on PE falls when price "
+        f"falls, and inside a window a low is only a low if price rose after it.")
     if v == val.VERDICT_NO_EDGE:
-        why = ("The score ranked NIFTY's next returns the wrong way round"
-               if r["holdout_rho"] < 0 else
-               "Shifting the score in time does as well, or the relationship is too small to matter")
         return "No edge on this holdout", (
-            f"Rho <strong>{fmt.rho(r['holdout_rho'])}</strong> over {horizons}, p "
-            f"{fmt.pvalue(r['p_value'])}. {why}. Trying other predictor sets until one passes "
-            "here would not fix it: this window would then have chosen the set, and could no "
-            "longer test it.")
+            f"Rho <strong>{fmt.rho(r['holdout_rho'])}</strong> over {horizons}. "
+            + ("The score ranked NIFTY's next returns the wrong way round. " if r["holdout_rho"] < 0 else
+               "That is too small to matter, whatever chance gives. ")
+            + chance)
+    pe_line = ""
+    if np.isfinite(r["margin"]):
+        pe_line = (
+            f"The PE ratio alone, turned upside down with no engine, scores "
+            f"<strong>{fmt.rho(r['baseline_rho'])}</strong> on the same days. The engine is "
+            f"{fmt.num(abs(r['margin']), 3)} {'ahead' if r['margin'] >= 0 else 'behind'}, and did better in "
+            f"{r['blocks_ahead']} of the holdout's {r['n_blocks']} blocks")
+        mc = r["margin_chance"]
+        if np.isfinite(mc):
+            pe_line += (f". In random markets it is {fmt.num(abs(mc), 3)} "
+                        f"{'ahead' if mc >= 0 else 'behind'} on average")
+    if v == val.VERDICT_UNPROVEN:
+        return "Right way round, not told apart from chance", (
+            f"A higher score was followed by better NIFTY returns: mean Spearman rho "
+            f"<strong>{fmt.rho(r['holdout_rho'])}</strong> over {horizons}. {chance} "
+            f"<strong>{share:.1%}</strong> of those markets did as well as the real one; an edge needs "
+            f"{val.GATE_MAX_P_VALUE:.0%} or fewer.<br><br>Not established is not disproved. The holdout holds one "
+            "or two valuation cycles, so only a large effect could pass."
+            + (f"<br><br><strong>Against PE.</strong> {pe_line}, so the gap says little about either."
+               if pe_line else ""))
     best = max(r["validated_horizons"], key=lambda h: r["per_horizon"][h])
     body = (
         f"<strong>Against chance, yes.</strong> A higher score has been followed by better NIFTY "
         f"returns: mean Spearman rho <strong>{fmt.rho(r['holdout_rho'])}</strong> over {horizons}, "
-        f"strongest at +{best}D ({fmt.rho(r['per_horizon'][best])}), p {fmt.pvalue(r['p_value'])} "
-        f"against {r['n_permutations']} time-shifted copies of the score.<br><br>")
+        f"strongest at +{best}D ({fmt.rho(r['per_horizon'][best])}). {chance} "
+        f"{share:.1%} of those markets did as well (p {fmt.pvalue(share)}).<br><br>")
     if v == val.VERDICT_UNCOMPARED:
         return "Better than chance, not compared with PE", (
             body + "There is no usable PE series to compare it with, so what the engine adds is unknown.")
-    against = (
-        f"The PE ratio alone, turned upside down with no engine, scores "
-        f"<strong>{fmt.rho(r['baseline_rho'])}</strong> on the same days. The engine is "
-        f"{fmt.num(abs(r['margin']), 3)} {'ahead' if r['margin'] >= 0 else 'behind'}, and did better in "
-        f"{r['blocks_ahead']} of the holdout's {r['n_blocks']} blocks")
     if v == val.VERDICT_BELOW:
         return "The score works, and PE alone works better", (
-            body + f"<strong>Against PE, no.</strong> {against}. What ranks returns here is the "
+            body + f"<strong>Against PE, no.</strong> {pe_line}. What ranks returns here is the "
             "valuation anchor. The engine turns it into a bounded score with bands and a range; "
             "on this window that costs ranking power rather than adding it.")
     if v == val.VERDICT_LEVEL:
         return "The score works, no better than PE alone", (
-            body + f"<strong>Against PE, not shown.</strong> {against}: a lead that size could "
+            body + f"<strong>Against PE, not shown.</strong> {pe_line}: a lead that size could "
             f"easily be luck (p {fmt.pvalue(r['margin_p'])}).")
     return "The score works, and beats PE alone", (
-        body + f"<strong>Against PE, yes.</strong> {against} (p {fmt.pvalue(r['margin_p'])}).")
+        body + f"<strong>Against PE, yes.</strong> {pe_line} (p {fmt.pvalue(r['margin_p'])}).")
 
 
 @st.cache_data(max_entries=3, show_spinner=False)
-def _run_validation(mood_df: pd.DataFrame, pe: np.ndarray) -> dict:
-    return val.validate(mood_df, baseline=-pe).to_dict()
+def _run_validation(mood_df: pd.DataFrame, pe: np.ndarray, _markets) -> dict:
+    # The markets follow from the frame, which is hashed, so they are not hashed again.
+    return val.validate(mood_df, _markets(), baseline=-pe).to_dict()
 
 
-def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame) -> None:
+def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, random_markets) -> None:
     if mood_df is None or mood_df.empty or "NIFTY" not in mood_df.columns:
         render_empty_state(
             "No engine output to validate",
@@ -102,18 +122,18 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame) -> None:
 
     pe = (raw_df["NIFTY50_PE"].to_numpy(dtype=float)
           if "NIFTY50_PE" in raw_df.columns else np.full(len(mood_df), np.nan))
-    with st.spinner("Scoring the holdout and running the permutation null…"):
-        r = _run_validation(mood_df, pe)
+    with st.spinner("Running the engine on markets nothing predicts, to see what chance scores. Once per data load; a large profile takes a minute or two…"):
+        r = _run_validation(mood_df, pe, random_markets)
 
     margin = r["margin"]
-    p_ok = r["p_value"] <= val.GATE_MAX_P_VALUE
+    p_ok = r["p_value"] <= val.GATE_MAX_P_VALUE      # False for NaN
     enough = r["independent_windows"] >= val.MIN_INDEPENDENT_WINDOWS
 
     # ── 1 · TRUST ─────────────────────────────────────────────────────────
     render_section_header(
         "Out-of-Sample Verdict",
         "How well the score ranks what NIFTY does next on the last 25% of the sheet, "
-        "against chance and against the PE ratio with no engine. Re-scored on every "
+        "against random markets and against the PE ratio with no engine. Re-scored on every "
         "run, on a window that moves forward as rows are added.",
         icon="shield",
         accent="emerald",
@@ -123,8 +143,8 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame) -> None:
          "subtext": f"{r['n_holdout']:,} rows from {r['holdout_start']}",
          "color_class": "neutral" if r["holdout_rho"] > 0 else "danger", "icon": "target"},
         {"label": "Significance", "value": f"p {fmt.pvalue(r['p_value'])}",
-         "subtext": f"vs {r['n_permutations']} circular shifts",
-         "color_class": "success" if p_ok else "danger", "icon": "shield"},
+         "subtext": f"{r['n_markets']:,} random markets average {fmt.rho(r['chance_rho'])}",
+         "color_class": "success" if p_ok else "warning", "icon": "shield"},
         {"label": "vs −PE baseline",
          "value": fmt.rho(margin) if np.isfinite(margin) else "—",
          "subtext": f"PE alone {fmt.rho(r['baseline_rho'])}",
@@ -132,7 +152,7 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame) -> None:
                          "success" if r["verdict"] == val.VERDICT_ABOVE else "warning"),
          "icon": "zap"},
         {"label": "Development rho", "value": fmt.rho(r["dev_rho"]),
-         "subtext": "the rows before the holdout", "color_class": "neutral", "icon": "chart"},
+         "subtext": f"before the holdout · p {fmt.pvalue(r['dev_p'])}", "color_class": "neutral", "icon": "chart"},
         {"label": "Indep. windows", "value": fmt.num(r["independent_windows"], 1),
          "subtext": f"gate at {val.MIN_INDEPENDENT_WINDOWS:.0f}",
          "color_class": "success" if enough else "warning", "icon": "layers"},
@@ -154,7 +174,7 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame) -> None:
            f"{r['n_holdout']:,} rows hold too few independent windows of that length"
            if descriptive else "")
         + ". Nothing is fitted to this window. Keep it that way: choose a profile on its "
-          "development rho, not on the numbers here, or they stop being a test.")
+          "development p, not on the numbers here, or they stop being a test.")
 
     # ── 3 · DETAIL ────────────────────────────────────────────────────────
     render_section_header(

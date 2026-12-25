@@ -33,6 +33,7 @@ import pandas as pd
 import pytz
 import requests
 import streamlit as st
+from scipy.stats import rankdata
 
 # ── Make ui/ + core/ importable when running `streamlit run arthagati.py`
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -42,6 +43,7 @@ if str(PROJECT_ROOT) not in sys.path:
 # Structured terminal console (banner / phase / step / checkpoint / summary).
 from core.logger_config import console, generate_run_id, capture_library_output
 from core import anumaan as anumaan_engine
+import random_market
 
 # Quiet noisy library loggers — the structured console handles user-facing output
 logging.basicConfig(
@@ -995,6 +997,99 @@ def calculate_anchor_correlations(df, anchor, dependent_vars=None):
     
     return pd.DataFrame(correlations)
 
+def _ou_rescale(raw: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Layer 4: the raw score against its own expanding history, then against an expanding OU fit.
+
+    Works along the last axis, so the engine and the random markets it is tested against share it.
+    Returns (score on ±100, theta, mu, sigma), each as it stood on its own row.
+    """
+    n = raw.shape[-1]
+    # Expanding z-score to get rough scale
+    counts = np.arange(1, n + 1)
+    cum_sum = np.cumsum(raw, axis=-1)
+    expanding_mean = cum_sum / counts
+
+    cum_sq_sum = np.cumsum(raw ** 2, axis=-1)
+    var_expanding = (cum_sq_sum - (cum_sum ** 2) / counts) / np.maximum(counts - 1, 1)
+    expanding_std = np.maximum(np.sqrt(np.maximum(var_expanding, 0)), 1e-6)
+    expanding_std[..., 0] = 1.0
+
+    rough_scaled = (raw - expanding_mean) / expanding_std
+
+    # Vectorised Expanding OU Estimation with bias correction.
+    #
+    # H2 Fix: The previous algebraic expanding RSS (cumsum(y²) + n·a² + ...)
+    # is only correct when (a, b) are constant; with per-step expanding estimates
+    # that change at every index, the cross-terms are inconsistent.
+    #
+    # Correct approach: compute the per-observation residual e²_i = (y_i − a_i − b_i·x_i)²
+    # using the current expanding (a, b) at each step, then EMA-smooth these squared
+    # residuals for a stable variance estimate.
+    ou_thetas = np.full(raw.shape, 0.05)
+    ou_mus = np.zeros(raw.shape)
+    ou_sigmas = np.ones(raw.shape)
+
+    x_ou = rough_scaled[..., :-1]
+    y_ou = rough_scaled[..., 1:]
+    n_points = np.arange(1, n)
+
+    sum_x = np.cumsum(x_ou, axis=-1)
+    sum_y = np.cumsum(y_ou, axis=-1)
+    sum_x2 = np.cumsum(x_ou ** 2, axis=-1)
+    sum_xy = np.cumsum(x_ou * y_ou, axis=-1)
+
+    mean_x_ou = sum_x / n_points
+    mean_y_ou = sum_y / n_points
+
+    var_x_ou = sum_x2 - (sum_x ** 2) / n_points
+    cov_xy_ou = sum_xy - (sum_x * sum_y) / n_points
+
+    var_x_safe = np.where(var_x_ou < 1e-12, 1e-12, var_x_ou)
+    b_hat = cov_xy_ou / var_x_safe
+
+    # Kendall-Marriott-Pope first-order bias correction (vectorised)
+    b = b_hat + (1.0 + 3.0 * b_hat) / np.maximum(n_points, 1)
+    b = np.clip(b, 1e-6, 1.0 - 1e-6)
+
+    a_ou = mean_y_ou - b * mean_x_ou
+
+    theta_vals = np.clip(-np.log(b), 1e-4, 10.0)
+    mu_vals = a_ou / (1.0 - b)
+
+    # Per-observation residuals using the current expanding (a, b) at each step.
+    # e²_i = (y_i − a_i − b_i·x_i)² — each residual uses the correct parameters.
+    per_residual_sq = (y_ou - a_ou - b * x_ou) ** 2
+    # Expanding mean of squared residuals (correct RSS regardless of how a,b vary)
+    var_eps = np.maximum(np.cumsum(per_residual_sq, axis=-1) / n_points, 0)
+
+    denom_ou = np.maximum(1.0 - b ** 2, 1e-12)
+    sigma_sq = np.where((1.0 - b ** 2) > 1e-12, 2.0 * theta_vals * var_eps / denom_ou, var_eps)
+    sigma_vals = np.sqrt(np.maximum(sigma_sq, 1e-12))
+
+    first = 50          # rows of fit before it replaces the defaults
+    ou_thetas[..., first:] = theta_vals[..., first - 1:]
+    ou_mus[..., first:] = mu_vals[..., first - 1:]
+    ou_sigmas[..., first:] = sigma_vals[..., first - 1:]
+
+    t_std = np.maximum(ou_sigmas / np.sqrt(2.0 * np.maximum(ou_thetas, 1e-4)), 1e-6)
+    mood_scores = np.clip((rough_scaled - ou_mus) / t_std * MOOD_SCALE, -100, 100)
+    return mood_scores, ou_thetas, ou_mus, ou_sigmas
+
+
+#: Weight blending between checkpoints: about two rebalance periods to converge.
+_BLEND_ALPHA = 1.0 - np.exp(-np.log(2) / 2.0)
+
+
+def _checkpoints(n: int) -> tuple[int, list[int]]:
+    """(warm-up length, the rows at which correlations and entropy are re-estimated)."""
+    min_warmup = min(CORR_MIN_WARMUP, n // 2) if n > 50 else max(n // 3, 10)
+    rebal = max(min(CORR_REBALANCE_PERIOD, max((n - min_warmup) // 3, 1)), 1)
+    checkpoints = list(range(min_warmup, n, rebal))
+    if not checkpoints or checkpoints[-1] != n - 1:
+        checkpoints.append(n - 1)
+    return min_warmup, checkpoints
+
+
 def _calculate_historical_mood_impl(df, dependent_vars=None):
     """
     v2.3 Mood Score Engine — 5-layer architecture with walk-forward weights.
@@ -1042,12 +1137,7 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     anchor_pe = df['NIFTY50_PE'].values
     anchor_ey = df['NIFTY50_EY'].values
 
-    min_warmup = min(CORR_MIN_WARMUP, n // 2) if n > 50 else max(n // 3, 10)
-    rebal = max(min(CORR_REBALANCE_PERIOD, max((n - min_warmup) // 3, 1)), 1)
-
-    checkpoints = list(range(min_warmup, n, rebal))
-    if not checkpoints or checkpoints[-1] != n - 1:
-        checkpoints.append(n - 1)
+    min_warmup, checkpoints = _checkpoints(n)
 
     # Pre-compute first differences for the expanding entropy estimate.
     #
@@ -1082,8 +1172,7 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     # At each checkpoint, new weights are blended with previous:
     #   w_eff = α·w_new + (1−α)·w_prev,  α = 1 − exp(−ln(2)/blend_hl)
     # First checkpoint uses α=1 (no prior to blend with).
-    _BLEND_HL = 2.0  # in checkpoint units (≈2 rebalance periods to fully converge)
-    _blend_alpha = 1.0 - np.exp(-np.log(2) / max(_BLEND_HL, 0.5))
+    _blend_alpha = _BLEND_ALPHA
     prev_pe_w: dict[str, float] = {}
     prev_ey_w: dict[str, float] = {}
     prev_pe_corrs: dict[str, float] = {}
@@ -1192,78 +1281,15 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
 
     total_strength = pe_strength_arr + ey_strength_arr
     total_strength = np.where(total_strength > 0, total_strength, 1.0)
-    raw_mood = (pe_strength_arr / total_strength) * pe_scores + (ey_strength_arr / total_strength) * ey_scores
+    pe_share, ey_share = pe_strength_arr / total_strength, ey_strength_arr / total_strength
+    if not vars_to_check:
+        # The PE profile: nothing to weight the anchors by, so they share the score
+        # equally. Weighted by zero they gave a flat line.
+        pe_share = ey_share = np.full(n, 0.5)
+    raw_mood = pe_share * pe_scores + ey_share * ey_scores
 
     # ── Layer 4: OU Normalization ───────────────────────────────────────
-    # Expanding z-score to get rough scale
-    counts = np.arange(1, n + 1)
-    cum_sum = np.cumsum(raw_mood)
-    expanding_mean = cum_sum / counts
-
-    cum_sq_sum = np.cumsum(raw_mood ** 2)
-    var_expanding = (cum_sq_sum - (cum_sum ** 2) / counts) / np.maximum(counts - 1, 1)
-    expanding_std = np.maximum(np.sqrt(np.maximum(var_expanding, 0)), 1e-6)
-    expanding_std[0] = 1.0
-
-    rough_scaled = (raw_mood - expanding_mean) / expanding_std
-
-    # Vectorised Expanding OU Estimation with bias correction.
-    #
-    # H2 Fix: The previous algebraic expanding RSS (cumsum(y²) + n·a² + ...)
-    # is only correct when (a, b) are constant; with per-step expanding estimates
-    # that change at every index, the cross-terms are inconsistent.
-    #
-    # Correct approach: compute the per-observation residual e²_i = (y_i − a_i − b_i·x_i)²
-    # using the current expanding (a, b) at each step, then EMA-smooth these squared
-    # residuals for a stable variance estimate.
-    ou_thetas = np.full(n, 0.05)
-    ou_mus = np.zeros(n)
-    ou_sigmas = np.ones(n)
-
-    x_ou = rough_scaled[:-1]
-    y_ou = rough_scaled[1:]
-    n_points = np.arange(1, n)
-
-    sum_x = np.cumsum(x_ou)
-    sum_y = np.cumsum(y_ou)
-    sum_x2 = np.cumsum(x_ou ** 2)
-    sum_xy = np.cumsum(x_ou * y_ou)
-
-    mean_x_ou = sum_x / n_points
-    mean_y_ou = sum_y / n_points
-
-    var_x_ou = sum_x2 - (sum_x ** 2) / n_points
-    cov_xy_ou = sum_xy - (sum_x * sum_y) / n_points
-
-    var_x_safe = np.where(var_x_ou < 1e-12, 1e-12, var_x_ou)
-    b_hat = cov_xy_ou / var_x_safe
-
-    # Kendall-Marriott-Pope first-order bias correction (vectorised)
-    b = b_hat + (1.0 + 3.0 * b_hat) / np.maximum(n_points, 1)
-    b = np.clip(b, 1e-6, 1.0 - 1e-6)
-
-    a_ou = mean_y_ou - b * mean_x_ou
-
-    theta_vals = np.clip(-np.log(b), 1e-4, 10.0)
-    mu_vals = a_ou / (1.0 - b)
-
-    # Per-observation residuals using the current expanding (a, b) at each step.
-    # e²_i = (y_i − a_i − b_i·x_i)² — each residual uses the correct parameters.
-    per_residual_sq = (y_ou - a_ou - b * x_ou) ** 2
-    # Expanding mean of squared residuals (correct RSS regardless of how a,b vary)
-    var_eps = np.maximum(np.cumsum(per_residual_sq) / n_points, 0)
-
-    denom_ou = np.maximum(1.0 - b ** 2, 1e-12)
-    sigma_sq = np.where((1.0 - b ** 2) > 1e-12, 2.0 * theta_vals * var_eps / denom_ou, var_eps)
-    sigma_vals = np.sqrt(np.maximum(sigma_sq, 1e-12))
-
-    valid_idx = n_points >= 50
-    ou_thetas[1:][valid_idx] = theta_vals[valid_idx]
-    ou_mus[1:][valid_idx] = mu_vals[valid_idx]
-    ou_sigmas[1:][valid_idx] = sigma_vals[valid_idx]
-
-    t_std = np.maximum(ou_sigmas / np.sqrt(2.0 * np.maximum(ou_thetas, 1e-4)), 1e-6)
-    mood_scores = np.clip((rough_scaled - ou_mus) / t_std * MOOD_SCALE, -100, 100)
+    mood_scores, ou_thetas, ou_mus, ou_sigmas = _ou_rescale(raw_mood)
 
     ou_half_lives = np.log(2) / np.maximum(ou_thetas, 1e-4)
     theta, mu, ou_half_life = ou_thetas[-1], ou_mus[-1], ou_half_lives[-1]
@@ -1376,6 +1402,190 @@ def calculate_historical_mood(df, dependent_vars=None):
     The hyperparameters are config.py's; nothing tunes them at runtime.
     """
     return _calculate_historical_mood_impl(df, dependent_vars)
+
+
+def _percentile_rows(X: np.ndarray, half_life: int) -> tuple[np.ndarray, np.ndarray]:
+    """``adaptive_percentile`` on every row of ``X`` at once, and the weight each day's own reading carries.
+
+    One Fenwick tree per row, stepped together. Rows must miss the same days, as the random markets do.
+    """
+    rows_n, n = X.shape
+    valid = np.isfinite(X).all(axis=0)
+    order = np.argsort(np.where(valid, X, np.inf), axis=1, kind="stable")
+    ranks = np.empty_like(order)
+    np.put_along_axis(ranks, order, np.arange(1, n + 1)[None, :], axis=1)
+    decay = 0.5 ** (1.0 / max(half_life, 1))
+    tree = np.zeros((rows_n, n + 2))
+    rows = np.arange(rows_n)
+    pct, own = np.full((rows_n, n), np.nan), np.full(n, np.nan)
+    total, scale = 0.0, 1.0                     # masses are stored divided by the running decay
+    for t in range(n):
+        scale /= decay
+        if not valid[t]:
+            continue
+        if scale > 1e150:
+            tree /= scale
+            total /= scale
+            scale = 1.0
+        total += scale
+        i = ranks[:, t].copy()
+        while (i <= n).any():
+            tree[rows, np.minimum(i, n + 1)] += scale
+            i += i & -i
+        i, acc = ranks[:, t].copy(), np.zeros(rows_n)
+        while i.any():
+            acc += np.where(i > 0, tree[rows, i], 0.0)
+            i -= i & -i
+        pct[:, t] = np.clip(acc / total, 0.0, 1.0)
+        own[t] = scale / total
+    return (pd.DataFrame(pct.T).ffill().fillna(0.5).to_numpy().T,
+            pd.Series(own).ffill().fillna(0.0).to_numpy())
+
+
+def _entropy_rows(X: np.ndarray, n_bins: int = 20) -> np.ndarray:
+    """``shannon_entropy`` of every row of ``X`` at once, binned as ``np.histogram`` bins. No missing values."""
+    rows_n, m = X.shape
+    q75, q25 = np.percentile(X, [75, 25], axis=1)
+    lo, hi = X.min(axis=1), X.max(axis=1)
+    iqr, span = q75 - q25, hi - lo
+    fd = np.full(rows_n, int(np.sqrt(m)))
+    ok = (iqr > 1e-12) & (span > 1e-12)
+    fd[ok] = np.ceil(span[ok] / (2.0 * iqr[ok] * m ** (-1.0 / 3.0)))
+    bins = np.clip(fd, 5, n_bins)
+    step = np.where(span > 0, span, 1.0) / bins
+    edges = np.arange(n_bins + 1) * step[:, None] + lo[:, None]
+    np.put_along_axis(edges, bins[:, None], hi[:, None], axis=1)
+    i = np.minimum(((X - lo[:, None]) / np.where(span > 0, span, 1.0)[:, None] * bins[:, None]).astype(np.intp),
+                   bins[:, None] - 1)
+    i -= X < np.take_along_axis(edges, i, axis=1)
+    i += (X >= np.take_along_axis(edges, i + 1, axis=1)) & (i != bins[:, None] - 1)
+    counts = np.bincount((i + np.arange(rows_n)[:, None] * n_bins).ravel(), minlength=rows_n * n_bins)
+    p = counts.reshape(rows_n, n_bins) / m
+    k = (p > 0).sum(axis=1)
+    h = -np.sum(np.where(p > 0, p * np.log2(np.where(p > 0, p, 1.0)), 0.0), axis=1)
+    h = np.clip((h + (k - 1) / (2.0 * m * np.log(2))) / np.log2(bins), 0.0, 1.0)
+    return np.where(k <= 1, 0.0, h)
+
+
+def _order_before(order: np.ndarray, m: int) -> np.ndarray:
+    """Each row's sort order over its first ``m`` days, taken from the order over all of them."""
+    return order[order < m].reshape(len(order), m)
+
+
+def _prefix_ranks(order: np.ndarray, keep: np.ndarray) -> np.ndarray:
+    """Ranks of the ``keep`` days within each row, from the row's sort order. Shape (rows, keep.sum())."""
+    out = np.empty(order.shape, dtype=np.float64)
+    np.put_along_axis(out, order, np.cumsum(keep[order], axis=1, dtype=np.float64), axis=1)
+    return out[:, keep]
+
+
+def _score_random_markets_impl(df: pd.DataFrame, dependent_vars, prices: np.ndarray) -> np.ndarray:
+    """The engine's Mood Score on each row of ``prices``, markets nothing predicts (see random_market.py).
+
+    The arithmetic is ``_calculate_historical_mood_impl``'s through Layer 4, for all markets at once: running it
+    once per market took a minute or more. A test holds the two together. Earnings Yield is 100/PE in a random
+    market, so its layer mirrors PE's and only the tie at each day's own reading has to be added back.
+    """
+    n = len(df)
+    nifty = df["NIFTY"].to_numpy(dtype=np.float64)
+    n_markets = len(prices)
+    move = prices / nifty
+    PE = df["NIFTY50_PE"].to_numpy(dtype=np.float64) * move
+    pe_ok = np.isfinite(PE[0])
+    pe_order = np.argsort(PE, axis=1)
+
+    names = [c for c in dependent_vars if c in df.columns and c not in NON_PREDICTOR_COLS]
+    pct_hl = min(PCT_HALF_LIFE, n // 2) if n > 20 else max(n // 2, 5)
+    pe_pct, own = _percentile_rows(PE, pct_hl)
+    pe_base = 1.0 - 2.0 * pe_pct
+    ey_base = pe_base + 2.0 * own
+
+    # A predictor is one series for every market, or one per market where price is in it.
+    values, pct, order = {}, {}, {}
+    for v in names:
+        x = df[v].to_numpy(dtype=np.float64)
+        if v in random_market.PRICE_POWER:
+            x = x * move ** random_market.PRICE_POWER[v]
+            pct[v] = _percentile_rows(x, pct_hl)[0]
+            order[v] = np.argsort(x, axis=1)
+        else:
+            pct[v] = adaptive_percentile(x, half_life=pct_hl)
+        values[v] = x
+
+    changes = {v: np.diff(x, axis=-1) for v, x in values.items()}
+    checkpoints = _checkpoints(n)[1]
+    adj = np.zeros((n_markets, n))
+    scored = np.ones((n_markets, n), dtype=bool)
+    weights = corrs = None
+    for k, cp in enumerate(checkpoints):
+        lo = checkpoints[k - 1] + 1 if k else 0
+        m = lo if k else checkpoints[0] + 1
+        decay_w = exponential_decay_weights(m, min(CORR_HALF_LIFE, m // 2) if m > 20 else max(m // 2, 5))
+        ranked: dict[bytes, tuple] = {}
+        pe_order_m = _order_before(pe_order, m)
+        new_c = np.zeros((n_markets, len(names)))
+        new_w = np.zeros_like(new_c)
+        for j, v in enumerate(names):
+            x = values[v]
+            x = x[..., :m]
+            keep = pe_ok[:m] & np.isfinite(x if x.ndim == 1 else x[0])
+            if keep.sum() >= 3:
+                key = keep.tobytes()
+                if key not in ranked:
+                    w = decay_w[keep] / decay_w[keep].sum()
+                    a = _prefix_ranks(pe_order_m, keep)
+                    a -= (a @ w)[:, None]
+                    ranked[key] = (w, a * w, (a * a) @ w)
+                w, aw, var_a = ranked[key]
+                if x.ndim == 1:
+                    b = rankdata(x[keep])
+                    b = b - b @ w
+                    cov, var_b = aw @ b, (b * b) @ w
+                else:
+                    b = _prefix_ranks(_order_before(order[v], m), keep)
+                    b -= (b @ w)[:, None]
+                    cov, var_b = (aw * b).sum(axis=1), (b * b) @ w
+                den = np.sqrt(var_a * var_b)
+                new_c[:, j] = np.where(den < 1e-12, 0.0, np.clip(cov / np.maximum(den, 1e-12), -1.0, 1.0))
+            c = changes[v][..., :m - 1]
+            c = c[..., np.isfinite(c if c.ndim == 1 else c[0])]
+            h = (0.5 if c.shape[-1] <= 10 else
+                 shannon_entropy(c) if c.ndim == 1 else _entropy_rows(c))
+            new_w[:, j] = np.abs(new_c[:, j]) * np.maximum(1.0 - h, 0.1)
+        new_w /= np.maximum(new_w.sum(axis=1, keepdims=True), 1e-10)
+        weights = new_w if weights is None else _BLEND_ALPHA * new_w + (1.0 - _BLEND_ALPHA) * weights
+        corrs = new_c if corrs is None else _BLEND_ALPHA * new_c + (1.0 - _BLEND_ALPHA) * corrs
+        if names:           # no predictor has a value yet: the engine reads zero there, not the anchor
+            scored[:, lo:cp + 1] = (np.abs(corrs).sum(axis=1) > 0)[:, None]
+        for j, v in enumerate(names):
+            signed = np.where(corrs[:, j] >= 0, weights[:, j], -weights[:, j])
+            adj[:, lo:cp + 1] += signed[:, None] * (1.0 - 2.0 * pct[v][..., lo:cp + 1])
+
+    raw = 0.5 * np.clip(0.5 * pe_base + 0.5 * adj, -1, 1) + 0.5 * np.clip(0.5 * ey_base + 0.5 * adj, -1, 1)
+    raw[~scored] = 0.0
+    # In slices: the OU fit holds two dozen arrays of its input's size at once.
+    return np.concatenate([_ou_rescale(raw[i:i + 50])[0].astype(np.float32) for i in range(0, n_markets, 50)])
+
+
+#: Markets scored together. More at once is little faster and takes more memory than a small host has.
+_MARKET_CHUNK = 250
+
+
+@st.cache_data(max_entries=3, show_spinner=False)
+def _score_random_markets(df: pd.DataFrame, dependent_vars: tuple) -> np.ndarray:
+    prices = random_market.simulate_prices(df["NIFTY"].to_numpy(dtype=np.float64))
+    return np.concatenate([_score_random_markets_impl(df, dependent_vars, prices[i:i + _MARKET_CHUNK])
+                           for i in range(0, len(prices), _MARKET_CHUNK)])
+
+
+def score_random_markets(df: pd.DataFrame, dependent_vars) -> random_market.RandomMarkets:
+    """The markets with the active set's score on each. Only the score is cached; the prices are redrawn."""
+    nifty = df["NIFTY"].to_numpy(dtype=np.float64)
+    prices = random_market.simulate_prices(nifty)
+    return random_market.RandomMarkets(
+        nifty=prices.astype(np.float32),
+        pe=(df["NIFTY50_PE"].to_numpy(dtype=np.float64) * (prices / nifty)).astype(np.float32),
+        mood=_score_random_markets(df, tuple(dependent_vars)))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1518,10 +1728,15 @@ def resolve_profile(key: str, available: list[str]) -> tuple[list[str], list[str
     """
     spec = PREDICTOR_PROFILES.get(key, {}).get("predictors")
     if spec is None:                       # "broad" — everything eligible
-        return list(available), []
+        return list(available), []         # an empty list is the PE profile: no predictors, none missing
     present = [p for p in spec if p in available]
     missing = [p for p in spec if p not in available]
     return present, missing
+
+
+def profile_applies(key: str, present) -> bool:
+    """Whether a preset can run on this sheet. No columns is a failure to resolve, except for the PE profile."""
+    return bool(present) or PREDICTOR_PROFILES.get(key, {}).get("predictors") == []
 
 
 def detect_profile(active: tuple, available: list[str]) -> str:
@@ -1538,7 +1753,7 @@ def detect_profile(active: tuple, available: list[str]) -> str:
         present, missing = resolve_profile(key, available)
         if missing:
             continue
-        if present and set(present) == cur:
+        if profile_applies(key, present) and set(present) == cur:
             return key
     return "custom"
 
@@ -1558,7 +1773,7 @@ def shown_profile(active: tuple, available: list[str]) -> str:
         return "custom"
     if choice in PREDICTOR_PROFILES:
         present, _ = resolve_profile(choice, available)
-        if present and set(present) == set(active):
+        if profile_applies(choice, present) and set(present) == set(active):
             return choice
     return detect_profile(active, available)
 
@@ -1697,7 +1912,7 @@ def _clear_engine_caches() -> None:
     the data this app owns.
     """
     for fn in (load_data, calculate_anchor_correlations, calculate_historical_mood,
-               calculate_wavetrend, calculate_anumaan):
+               calculate_wavetrend, calculate_anumaan, _score_random_markets):
         try:
             fn.clear()
         except Exception:  # pragma: no cover — older Streamlit without .clear()
@@ -1846,7 +2061,8 @@ def _render_rail(available_predictors: list[str] | None) -> None:
                 index=_keys.index(_shown) if _shown in _keys else len(_keys) - 1,
                 format_func=lambda k: (
                     _labels[k] if k == "custom"
-                    else f"{_labels[k]} · {len(resolve_profile(k, available_predictors)[0])}"
+                    else " · ".join(filter(None, (_labels[k], str(
+                        len(resolve_profile(k, available_predictors)[0]) or ""))))
                 ),
                 label_visibility="collapsed",
                 help="Preset predictor mixes. Custom opens the column picker on "
@@ -1866,7 +2082,7 @@ def _render_rail(available_predictors: list[str] | None) -> None:
                     st.rerun()
                 else:
                     _preds, _ = resolve_profile(_chosen, available_predictors)
-                    if _preds:
+                    if profile_applies(_chosen, _preds):
                         _apply_profile(_chosen, tuple(_preds))
 
         st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
@@ -1961,7 +2177,7 @@ def main():
         and raw_df[col].nunique() >= PREDICTOR_MIN_UNIQUE
     ]
     current_preds = st.session_state.get("active_predictors")
-    if not current_preds:
+    if current_preds is None:
         default_preds, _ = resolve_profile(DEFAULT_PROFILE, available_predictors)
         if not default_preds:
             default_preds = [p for p in DEPENDENT_VARS if p in available_predictors]
@@ -1971,7 +2187,8 @@ def main():
         st.session_state.setdefault("predictor_profile", DEFAULT_PROFILE)
     else:
         valid = tuple(p for p in current_preds if p in available_predictors)
-        st.session_state["active_predictors"] = valid if valid else tuple(available_predictors)
+        # Empty on purpose under the PE profile; empty because the sheet lost the columns otherwise.
+        st.session_state["active_predictors"] = valid if valid or not current_preds else tuple(available_predictors)
 
     selected_preds = st.session_state["active_predictors"]
 
@@ -2070,6 +2287,10 @@ def main():
                 action_label="Try Refresh data, or a different predictor profile",
             )
 
+    def random_markets():
+        """The markets Validation and Analogs test against. Scored on first use, then cached for both."""
+        return score_random_markets(raw_df, selected_preds)
+
     # ─── Pages — thin wrappers. None recomputes the pipeline above. ────────
     def _page_mood() -> None:
         _shell()
@@ -2080,7 +2301,7 @@ def main():
 
     def _page_analogs() -> None:
         _shell()
-        _safe("Analogs", lambda: render_analogs(mood_df))
+        _safe("Analogs", lambda: render_analogs(mood_df, random_markets))
         _render_footer()
 
     def _page_drivers() -> None:
@@ -2093,14 +2314,14 @@ def main():
 
     def _page_validation() -> None:
         _shell()
-        _safe("Validation", lambda: render_validation(mood_df, raw_df))
+        _safe("Validation", lambda: render_validation(mood_df, raw_df, random_markets))
         _render_footer()
 
     def _page_config() -> None:
         _shell()
         _safe("Configuration", lambda: render_config(
             available_predictors=available_predictors,
-            resolve_profile=resolve_profile, detect_profile=detect_profile,
+            resolve_profile=resolve_profile, detect_profile=detect_profile, profile_applies=profile_applies,
             shown_profile=shown_profile, on_profile_change=_apply_profile, on_predictors_change=_apply_predictors))
         _render_footer()
 

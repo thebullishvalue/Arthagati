@@ -25,6 +25,7 @@ import pandas as pd
 import streamlit as st
 from streamlit.components.v1 import html as _components_html
 
+import validation as val
 from config import PREDICTOR_PROFILES, PROFILE_MEASUREMENT_CONTEXT
 from ui import format as fmt
 from ui.components import (
@@ -47,9 +48,11 @@ def _preset_frame(available: list[str], resolve, current: str) -> pd.DataFrame:
             "Columns": len(present),
             "Missing": len(missing),
             "Dev rho": float(m["dev_rho"]),
+            "Dev p": float(m["dev_p"]),
             "Holdout rho": float(m["holdout_rho"]),
-            "vs −PE": float(m["holdout_rho"]) - float(base),
+            "By chance": float(m["chance_rho"]),
             "p": float(m["p_value"]),
+            "vs −PE": float(m["holdout_rho"]) - float(base),
             "Selected": "Yes" if key == current else "",
         })
     return pd.DataFrame(rows)
@@ -97,7 +100,7 @@ def _custom_picker(available: list[str], on_change) -> None:
         on_change(tuple(staged))
 
 
-def render(*, available_predictors, resolve_profile, detect_profile, shown_profile,
+def render(*, available_predictors, resolve_profile, detect_profile, profile_applies, shown_profile,
            on_profile_change, on_predictors_change) -> None:
     active = tuple(st.session_state.get("active_predictors", ()))
     detected = detect_profile(active, available_predictors)
@@ -131,9 +134,9 @@ def render(*, available_predictors, resolve_profile, detect_profile, shown_profi
     # ── 2 · SIGNAL ────────────────────────────────────────────────────────
     render_section_header(
         "Profile Comparison",
-        "What each preset scored when it was last measured. Choose on development rho: "
-        "choosing on the holdout columns would make the holdout part of the choice, and "
-        "it could no longer test it. Validation re-measures the active set on today's sheet.",
+        "What each preset scored when it was last measured. Choose on the development columns: "
+        "choosing on the holdout would make it part of the choice, and it could no longer test "
+        "it. Validation re-measures the active set on today's sheet.",
         icon="target",
         accent="cyan",
     )
@@ -144,9 +147,12 @@ def render(*, available_predictors, resolve_profile, detect_profile, shown_profi
                 f"({ctx['span']}) · holdout {ctx['holdout']}",
         chip=("HISTORICAL RECORD", "warning"),
         sign_color_cols={"vs −PE"},
-        col_precision={"Dev rho": 3, "Holdout rho": 3, "vs −PE": 3, "p": 3,
+        col_precision={"Dev rho": 3, "Dev p": 2, "Holdout rho": 3, "By chance": 3, "vs −PE": 3, "p": 2,
                        "Columns": 0, "Missing": 0},
-        max_height=340,
+        max_height=380,
+        footer=f"By chance: the holdout rho the same preset averages in {ctx['markets']:,} markets nothing predicts, "
+               "drawn from NIFTY's own daily returns. p: the share of them that did at least as well; under "
+               f"{val.GATE_MAX_P_VALUE:g} is an edge. The development p flatters Measured, which was chosen on those rows.",
     )
 
     left, right = st.columns([5, 7], gap="small")
@@ -164,7 +170,7 @@ def render(*, available_predictors, resolve_profile, detect_profile, shown_profi
             index=keys.index(shown) if shown in keys else len(keys) - 1,
             format_func=lambda k: (
                 labels[k] if k == "custom"
-                else f"{labels[k]} · {len(resolve_profile(k, available_predictors)[0])} cols"),
+                else labels[k] + (f" · {n} cols" if (n := len(resolve_profile(k, available_predictors)[0])) else "")),
             label_visibility="collapsed")
         if chosen != "custom":
             preds, missing = resolve_profile(chosen, available_predictors)
@@ -175,7 +181,7 @@ def render(*, available_predictors, resolve_profile, detect_profile, shown_profi
                     f"{', '.join(missing[:6])}{'…' if len(missing) > 6 else ''}. The "
                     "preset applies without them, so its recorded measurement no "
                     "longer describes the set you would be running.")
-            if preds and chosen != shown:
+            if profile_applies(chosen, preds) and chosen != shown:
                 on_profile_change(chosen, tuple(preds))
         else:
             if shown != "custom":
@@ -195,9 +201,9 @@ def render(*, available_predictors, resolve_profile, detect_profile, shown_profi
             icon="grid", accent="emerald")
         if not active:
             render_empty_state(
-                "No predictors selected",
-                "The engine cannot build a composite without at least one column.",
-                eyebrow="Empty set")
+                "No predictors, by design",
+                "The score reads PE and Earnings Yield alone. Pick another profile, or Custom, to add columns.",
+                eyebrow="PE Only")
         else:
             render_table_panel(
                 pd.DataFrame([

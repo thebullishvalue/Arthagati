@@ -97,10 +97,10 @@ _SYSTEM_PANELS = (
     ("precedent", "PRECEDENT", "The record · what each band was followed by",
      "Sorts every past day into the band the score was read in on that day and reports what NIFTY did "
      "next, by band, beside all days over the same history. The labels claim an order, Bullish ahead of "
-     "Bearish, and the page tests it before the holdout and on it against the same bands shifted in time. "
+     "Bearish, and the page tests it before the holdout and on it, and against markets nothing predicts. "
      "It reports the order, not a forecast: the level of any band's return moves with the era.",
      (("Bands", f"±{MOOD_BAND_INNER}, as read on the day"),
-      ("Test", "Holdout · shifted-band null"),
+      ("Test", "Holdout · random markets"),
       ("Episodes", f"Breaks under {EPISODE_GAP} sessions bridged"))),
 )
 
@@ -115,10 +115,10 @@ _OUTCOMES = (
      "Where the market sits against its own recent history, in fixed bands so that "
      "\u201cbullish\u201d means the same thing on every date, with a learned cone "
      "beside it that says how far the score can move, and how often that has held."),
-    ("A measured edge",
-     "Holdout Spearman rho against a permutation null, and against the negated PE "
-     "ratio: the same claim with no engine at all. The verdict turns on both, and says "
-     "so when PE alone does better."),
+    ("A test of the edge",
+     "Holdout Spearman rho against the same engine run on markets nothing predicts, and "
+     "against the negated PE ratio, with no engine at all. The verdict turns on both, and "
+     "says so when chance or PE does as well."),
     ("A measured precedent",
      "What NIFTY did after each band, beside all days over the same history, with the "
      "record of whether the bands' order held out of sample. The order is the claim; "
@@ -197,7 +197,7 @@ def render_landing_page(version: str, n_predictors: int, sheet_configured: bool)
         "Inputs & Scope",
         f"Measured on the reference sheet {ctx['measured_date']}: {ctx['rows']:,} rows "
         f"spanning {ctx['span']}, holdout {ctx['holdout']}, validated on "
-        f"{ctx['validated_on']} against {ctx['permutations']} permutations.",
+        f"{ctx['validated_on']} against {ctx['markets']:,} random markets.",
         icon="database",
     )
     render_kpi_strip(

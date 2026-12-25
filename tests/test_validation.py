@@ -1,10 +1,13 @@
-"""The verdict: one direction, a fixed set of horizons, and PE to beat as well as chance."""
+"""The verdict: one direction, a fixed set of horizons, random markets for chance, and PE to beat."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
+import precedent as prec
+import random_market
 import validation as val
+from random_market import RandomMarkets
 
 N = 5200
 
@@ -20,9 +23,16 @@ def market():
     return signal, nifty, rng.normal(size=N).cumsum()
 
 
+def markets_for(score, nifty, pe, k=200):
+    """Random markets for a score that does not read the price: only the price is redrawn."""
+    tile = lambda a: np.tile(a, (k, 1))
+    return RandomMarkets(nifty=random_market.simulate_prices(nifty, k), pe=tile(pe), mood=tile(score))
+
+
 def verdict(score, nifty, baseline=None):
     frame = pd.DataFrame({"DATE": pd.bdate_range("2005-01-03", periods=N), "Mood_Score": score, "NIFTY": nifty})
-    return val.validate(frame, baseline=baseline, n_permutations=100)
+    pe = np.zeros(N) if baseline is None else -baseline
+    return val.validate(frame, markets_for(score, nifty, pe), baseline=baseline)
 
 
 def test_an_inverted_score_has_no_edge(market):
@@ -41,6 +51,38 @@ def test_the_verdict_depends_on_the_baseline(market):
     below = verdict(blurred, nifty, signal)
     assert below.verdict == val.VERDICT_BELOW and below.margin < 0
     assert verdict(signal, nifty, signal).verdict == val.VERDICT_LEVEL
+
+
+def test_cheap_is_good_earns_nothing_on_a_random_walk():
+    """The fault this null replaced: minus the price ranks a random walk's returns well, and knows nothing."""
+    rng = np.random.default_rng(21)
+    ps = []
+    for i in range(20):
+        nifty = 10_000 * np.exp(np.cumsum(rng.normal(3e-4, 0.01, N)))
+        sims = random_market.simulate_prices(nifty, 200, seed=i)
+        frame = pd.DataFrame({"DATE": pd.bdate_range("2005-01-03", periods=N), "Mood_Score": -nifty, "NIFTY": nifty})
+        r = val.validate(frame, RandomMarkets(nifty=sims, pe=sims, mood=-sims))
+        assert r.chance_rho > 0.3
+        ps.append(r.p_value)
+    assert 0.25 < np.mean(ps) < 0.75 and np.mean(np.array(ps) <= 0.05) <= 0.25
+
+
+def test_market_rows_score_as_the_single_series_does(market):
+    signal, nifty, _ = market
+    window = slice(N - 1300, N)
+    rows = val.score_window_rows(np.stack([signal, -signal]), np.stack([nifty, nifty]), window, (20, 60))
+    one = val.score_window(signal, nifty, window, (20, 60))[0]
+    assert rows == pytest.approx([one, -one])
+
+
+def test_band_order_is_tested_against_random_markets(market):
+    signal, nifty, _ = market
+    score = np.clip(signal * 6, -100, 100)
+    frame = pd.DataFrame({"DATE": pd.bdate_range("2005-01-03", periods=N), "Mood_Score": score, "NIFTY": nifty})
+    held = prec.build(frame, markets_for(score, nifty, np.ones(N)))
+    assert held.verdict == prec.VERDICT_HELD and held.n_markets == 200
+    turned = prec.build(frame.assign(Mood_Score=-score), markets_for(-score, nifty, np.ones(N)))
+    assert turned.verdict == prec.VERDICT_NOT_HELD
 
 
 def test_a_longer_sheet_does_not_add_horizons():

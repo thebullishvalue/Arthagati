@@ -6,7 +6,7 @@
 
 Valuation-Anchored Sentiment · Ornstein-Uhlenbeck · Kalman · Walk-Forward Spearman
 
-[![Version](https://img.shields.io/badge/version-2.16.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-2.17.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -19,7 +19,7 @@ Arthagati answers one question: **what is the market's sentiment state, how far 
 reading be trusted, and has it ever been worth anything?** It reads macro, breadth and valuation
 series from a Google Sheet and scores the market against its own history, anchored to the PE
 ratio and Earnings Yield. A learned cone says how far the score can move, and a held-out test
-(the last 25% of the sheet, against a permutation null and against the plain PE ratio) says
+(the last 25% of the sheet, against markets nothing predicts and against the plain PE ratio) says
 whether the score has carried real information, and whether it carries more than PE alone.
 
 ## What It Does
@@ -67,7 +67,8 @@ no network or credentials.
 ```
 arthagati.py        Streamlit app: ingestion, the engine pipeline, the pages
 config.py           every tunable constant, the predictor profiles and their measurements
-validation.py       the held-out signal validation (holdout, permutation null, the PE ratio to beat)
+validation.py       the held-out signal validation (holdout, random markets, the PE ratio to beat)
+random_market.py    the null both tests share: markets nothing predicts, drawn from NIFTY's own returns
 precedent.py        what followed each mood band, and whether the band order held out of sample
 core/               the family console (logger_config.py) and Anumaan's engine (anumaan.py)
 ui/                 theme.css + theme.py (the family design system), components,

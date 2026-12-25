@@ -3,7 +3,7 @@ Arthagati — Precedent: what followed each band, and whether the order held.
 
 The Mood Score's labels claim an order. A day read Bullish should be followed by better NIFTY returns than a
 day read Neutral, and a Neutral day by better ones than a Bearish day. This module measures that claim the way
-validation.py measures the score's rank: a holdout, a circular-shift null, and a floor on
+validation.py measures the score's rank: a holdout, random markets for a null (random_market.py), and a floor on
 independent windows below which a horizon is described rather than tested. Nothing is fitted.
 
 What it replaced (v2.15.0)
@@ -28,7 +28,8 @@ terciles and quintiles of the score, and terciles of PE raw and spliced lost at 
 R2 -1.6% to -126%). The 100 nearest days by Mood came closest: behind at +20D, level at +60D and +125D, ahead at
 +250D on the pooled score (R2 +2.1%) but in only 10 of 16 years (t -0.24). None beat it robustly. The market's
 return level moves with the era: in the 2021-2026 holdout every band returned less than it had before, Bullish
-included. What held is the ORDER (same sheet and profile):
+included. What looked steadier is the ORDER (same sheet and profile; these p-values are against band labels
+shifted in time, the null of the day):
 
     Bullish minus Bearish, mean forward return     before holdout          holdout
       +20D                                           +2.3 pts  p 0.048      +2.4 pts  p 0.100
@@ -39,6 +40,11 @@ included. What held is the ORDER (same sheet and profile):
 and Bearish < Neutral < Bullish held in the outcomes known at 16 of 16 year-ends from 2010 at +60D and longer.
 On other predictor sets the order is weaker before the holdout, which is why the verdict is computed live, on
 whatever set produced the score, and never quoted from this note.
+
+The correction (v2.17.0). Those p-values were too kind. The score falls when price falls, so Bullish days lead
+Bearish ones inside a window even in a market nothing predicts, and shifting the labels hid that. Against random
+markets the same holdout spreads are matched by roughly one market in five to one in three: the order pointed the
+right way on both sides of the split, and the holdout cannot tell it from chance.
 
 So the page reports, per band, what followed over the SAME history as all days (the comparison is with the days
 around them, not with a forecast), whether the order held before the holdout and on it, and the episodes each
@@ -56,6 +62,7 @@ from typing import Iterable
 import numpy as np
 import pandas as pd
 
+import random_market
 import validation as val
 from config import MOOD_BAND_INNER
 
@@ -86,6 +93,7 @@ MIN_EPISODES: int = 8
 FALL_PCT: float = 10.0
 
 VERDICT_HELD = "Order Held"
+VERDICT_UNPROVEN = "Not Established"
 VERDICT_NOT_HELD = "No Order"
 VERDICT_INSUFFICIENT = "Insufficient Data"
 
@@ -100,7 +108,10 @@ class PrecedentReport:
     validated_horizons: list
     descriptive_horizons: list
     p_value: float
-    n_permutations: int
+    #: random markets whose score reached both sides of the scale, i.e. those the p-value counts
+    n_markets: int
+    #: str(horizon) -> the average Bullish-minus-Bearish spread in random markets, over the holdout
+    chance_spread: dict
     #: split -> str(horizon) -> Bullish mean minus Bearish mean, percent points (None when a side is thin)
     spread: dict
     #: split -> str(horizon) -> whether Bearish < Neutral < Bullish
@@ -208,39 +219,32 @@ def _spread_stat(Rs: list[np.ndarray], sds: list[float], b: np.ndarray) -> float
     return float(np.mean(vals)) if vals else np.nan
 
 
-def spread_p_value(bands: np.ndarray, nifty: np.ndarray, window: slice, horizons: Iterable[int],
-                   n_perm: int = val.N_PERMUTATIONS, seed: int = 12345) -> float:
-    """One-sided share of circularly shifted band series whose spread matches or beats the real one.
+def market_spreads(markets: random_market.RandomMarkets, valid: np.ndarray | None, window: slice,
+                   horizons: Iterable[int]) -> tuple[np.ndarray, dict[int, float]]:
+    """The spread statistic on every random market, and the average spread in points at each horizon.
 
-    One-sided because the labels claim a direction: Bullish ahead of Bearish. The shift is validation.py's,
-    applied to the band labels inside the window: it keeps how long the bands last and how the returns cluster,
-    and destroys only their alignment, which is the relationship under test.
+    A market whose score did not reach both sides of the scale for long enough has no spread, and is left out.
     """
     horizons = [int(h) for h in horizons]
-    start, stop = window.start or 0, window.stop or len(bands)
-    m = stop - start
-    min_shift = max(val.MIN_SPEARMAN_OBS, max(horizons))
-    if m - 2 * min_shift <= 1:
-        return 1.0
-    seg = bands[start:stop]
-    Rs = [forward_returns(nifty, h)[start:stop] for h in horizons]
-    sds = [float(np.nanstd(R)) for R in Rs]
-    actual = _spread_stat(Rs, sds, seg)
-    if not np.isfinite(actual):
-        return 1.0
-    rng = np.random.default_rng(seed)
-    beat = 0
-    for _ in range(n_perm):
-        s = _spread_stat(Rs, sds, np.roll(seg, int(rng.integers(min_shift, m - min_shift))))
-        if np.isfinite(s) and s >= actual:
-            beat += 1
-    return (beat + 1.0) / (n_perm + 1.0)
+    R = {h: random_market.forward_returns(markets.nifty, h)[:, window] * 100.0 for h in horizons}
+    stats, points = np.full(len(markets), np.nan), {h: [] for h in horizons}
+    for i in range(len(markets)):
+        b = band_index(markets.mood[i], valid)[window]
+        Rs = [R[h][i] for h in horizons]
+        stats[i] = _spread_stat(Rs, [float(np.nanstd(r)) for r in Rs], b)
+        for h, r in zip(horizons, Rs):
+            m = _mean_by_band(r, b)
+            points[h].append(m[BULLISH] - m[BEARISH])
+    means = {}
+    for h, v in points.items():
+        v = np.array(v)[np.isfinite(v)]
+        means[h] = float(v.mean()) if v.size >= random_market.MIN_MARKETS else None
+    return stats, means
 
 
 # ── the report ───────────────────────────────────────────────────────────────
-def build(mood_df: pd.DataFrame, horizons: Iterable[int] = HORIZONS,
-          holdout_fraction: float = val.HOLDOUT_FRACTION,
-          n_permutations: int = val.N_PERMUTATIONS) -> PrecedentReport:
+def build(mood_df: pd.DataFrame, markets: random_market.RandomMarkets, horizons: Iterable[int] = HORIZONS,
+          holdout_fraction: float = val.HOLDOUT_FRACTION) -> PrecedentReport:
     """Every day sorted into the band the engine read that day, and what NIFTY did next."""
     horizons = [int(h) for h in horizons]
     n = len(mood_df)
@@ -303,14 +307,20 @@ def build(mood_df: pd.DataFrame, horizons: Iterable[int] = HORIZONS,
     hold_sides_ok = all(
         ((b[hs:] == k) & np.isfinite(R_by_h[h][hs:])).sum() >= MIN_BAND_DAYS
         for k in (BEARISH, BULLISH) for h in validated)
-    if not validated or not hold_sides_ok:
-        verdict, p = VERDICT_INSUFFICIENT, float("nan")
+    p, usable, chance = float("nan"), 0, {}
+    if validated and hold_sides_ok:
+        window = slice(hs, n)
+        Rs = [R_by_h[h][window] for h in validated]
+        sims, chance = market_spreads(markets, valid, window, validated)
+        usable = int(np.isfinite(sims).sum())
+        p, _ = random_market.share_as_high(_spread_stat(Rs, [float(np.nanstd(r)) for r in Rs], b[window]), sims)
+    if not np.isfinite(p):
+        verdict = VERDICT_INSUFFICIENT
     else:
-        p = spread_p_value(b, nifty, slice(hs, n), validated, n_permutations)
         hold_pos = all((spread["Holdout"][str(h)] or 0.0) > 0 for h in validated)
         dev_pos = all((spread["Development"][str(h)] or 0.0) > 0 for h in validated)
-        verdict = (VERDICT_HELD if hold_pos and dev_pos and p <= val.GATE_MAX_P_VALUE
-                   else VERDICT_NOT_HELD)
+        verdict = (VERDICT_NOT_HELD if not (hold_pos and dev_pos) else
+                   VERDICT_HELD if p <= val.GATE_MAX_P_VALUE else VERDICT_UNPROVEN)
 
     # Episodes, with what followed each: the mean over the episode's own days, per horizon.
     band_days = {k: int((b == k).sum()) for k in range(3)}
@@ -355,7 +365,8 @@ def build(mood_df: pd.DataFrame, horizons: Iterable[int] = HORIZONS,
     return PrecedentReport(
         verdict=verdict, holdout_start=str(dates[hs].date()) if hs < n else "", n_holdout=int(n_hold),
         validated_horizons=validated, descriptive_horizons=descriptive,
-        p_value=float(p), n_permutations=int(n_permutations),
+        p_value=float(p), n_markets=usable,
+        chance_spread={str(h): v for h, v in chance.items()},
         spread=spread, ordered=ordered, rows=rows, episodes=episodes,
         episode_counts=ep_counts, brief_days=brief, band_days={BANDS[k]: v for k, v in band_days.items()},
         today=today, horizons=horizons,

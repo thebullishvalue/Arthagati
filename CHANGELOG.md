@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.17.0] — 2026-12-25 — *What chance scores*
+Validation and Analogs compared the score with copies of itself shifted in time. That null was wrong for a score
+built on PE, and it made both verdicts too kind. The Mood Score of all eight existing profiles is unchanged to the
+last bit.
+
+### Fixed
+- **The null is now a market nothing predicts** (`random_market.py`). PE falls when price falls, and inside a window a
+  low is only a low if price rose after it, so a cheap-is-good score ranks returns well even on a random walk. Shifted
+  copies hid that. Both pages now run the engine on 1,000 markets drawn from NIFTY's own daily returns, with PE
+  following the simulated price. On the reference sheet (Measured):
+  - Validation: rho +0.455 where random markets average +0.311, p 0.121. It read p 0.005.
+  - Analogs: Bullish minus Bearish at +60D is +8.6 points where random markets average +3.2, p 0.069. It read p 0.005.
+- **The margin over PE is held to the same null.** In random markets the engine trails `−PE` by 0.199 on average, more
+  than the 0.149 it trails by here, so *Edge Below PE* was no finding either.
+
+### Changed
+- New verdict on both pages, **Not Established**: the right way round, but random markets do as well more than 5% of
+  the time. *No Edge* and *No Order* now mean too small or the wrong way round.
+- Profile records re-measured: no profile's holdout edge is established. Configuration shows what each scores by chance
+  and its development p.
+- The first visit to Validation or Analogs after a data load runs the random markets: about 15 seconds on the default
+  profile, a minute or two on the largest. Both pages share the result.
+
+### Added
+- **PE Only profile**: the same engine with no predictors, to hold the others against. Measured stays the default.
+- Tests: a score that is only minus the price earns no verdict on random walks, and the batch that scores the random
+  markets matches the engine.
+
+---
+
 ## [v2.16.0] — 2026-12-25 — *The audit, resolved*
 A full audit of the system raised 29 findings; this release resolves them. The Mood Score, Anumaan, WaveTrend
 and Precedent series are unchanged to the last bit on the reference sheet. What changed is what is loaded, what

@@ -28,10 +28,15 @@ The quality gate caught this every time and refused to activate. A component
 whose gate correctly rejects it on every real configuration is not a feature.
 
 What survives is the measurement apparatus, which was worth building:
-a held-back window and a permutation null. Pointed at the Mood Score itself, it
+a held-back window and a chance to compare it with. Pointed at the Mood Score itself, it
 answers the two questions the product needs answered: does the score rank what
 NIFTY does next better than chance, and does it do so better than the PE ratio
 it is built on?
+
+What chance means here (v2.17.0): the engine run on markets nothing predicts,
+drawn from NIFTY's own daily returns. The null used to be the score shifted in
+time, which gave the score credit for falling when price falls; see
+random_market.py for why, and for what it cost.
 
 What the holdout is, exactly: the last 25% of the loaded sheet, re-scored on
 every run. Its start moves forward as rows are added. There is no embargo
@@ -43,12 +48,14 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass, asdict
-from itertools import product
 from typing import Iterable
 
 import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
+
+import random_market
+from random_market import RandomMarkets
 
 # Horizons reported. The verdict rests on VERDICT_HORIZONS alone, and on those of
 # them the holdout is long enough for. The set is fixed: it used to be whichever
@@ -60,7 +67,6 @@ VERDICT_HORIZONS: tuple[int, ...] = (20, 60, 125)
 HOLDOUT_FRACTION: float = 0.25
 N_BLOCKS: int = 6
 MIN_SPEARMAN_OBS: int = 60
-N_PERMUTATIONS: int = 200
 
 # Forward windows overlap: a holdout of H rows carries roughly H / horizon
 # independent observations. Below this many, no threshold can separate signal
@@ -68,12 +74,13 @@ N_PERMUTATIONS: int = 200
 MIN_INDEPENDENT_WINDOWS: float = 10.0
 
 # The verdict answers both questions. Beating chance alone is not enough to be
-# told in green: "cheap is good" with no engine also beats chance.
+# told in green: "cheap is good" with no engine may beat chance too.
 VERDICT_ABOVE        = "Edge Above PE"           # beats chance, and beats −PE
 VERDICT_LEVEL        = "Edge Not Above PE"       # beats chance; ahead of −PE, but not reliably
 VERDICT_BELOW        = "Edge Below PE"           # beats chance; −PE alone does better
 VERDICT_UNCOMPARED   = "Edge, No Baseline"       # beats chance; no PE to compare with
-VERDICT_NO_EDGE      = "No Edge"
+VERDICT_UNPROVEN     = "Not Established"         # the right way round, but random markets do it too
+VERDICT_NO_EDGE      = "No Edge"                 # too small to matter, or the wrong way round
 VERDICT_INSUFFICIENT = "Insufficient Data"
 EDGE_VERDICTS = (VERDICT_ABOVE, VERDICT_LEVEL, VERDICT_BELOW, VERDICT_UNCOMPARED)
 
@@ -87,20 +94,24 @@ class ValidationReport:
     validated_horizons: list      # horizons the holdout can actually support
     descriptive_horizons: list    # reported, but too long to validate here
     holdout_rho: float
-    p_value: float
+    p_value: float               # share of random markets that rank at least as well
+    chance_rho: float            # what random markets average on the same statistic
     per_horizon: dict
     baseline_rho: float          # -PE alone, the model to beat
     baseline_per_horizon: dict
     margin: float                # holdout_rho - baseline_rho
-    margin_p: float              # one-sided: how often the margin is this high by sign alone
+    margin_p: float              # share of random markets where the engine leads -PE by at least this
+    margin_chance: float         # the engine's average lead over -PE in random markets
     blocks_ahead: int            # holdout blocks in which the engine beat -PE
     n_blocks: int
     dev_rho: float
+    dev_p: float
+    dev_chance: float
     n_holdout: int
     holdout_start: str
     independent_windows: float
     horizons: list
-    n_permutations: int
+    n_markets: int
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -173,16 +184,21 @@ def verdict_horizons(n_holdout: int, horizons: Iterable[int] = DEFAULT_HORIZONS)
             if h in VERDICT_HORIZONS and h <= n_holdout / MIN_INDEPENDENT_WINDOWS]
 
 
-def paired_margin(signal: np.ndarray, baseline: np.ndarray, nifty: np.ndarray, window: slice,
-                  horizons: Iterable[int], n_blocks: int = N_BLOCKS) -> tuple[float, list[float]]:
-    """One-sided p that ``signal`` out-ranks ``baseline``, and the margin in each block.
+def score_window_rows(signal: np.ndarray, nifty: np.ndarray, window: slice, horizons: Iterable[int],
+                      n_blocks: int = N_BLOCKS) -> np.ndarray:
+    """``score_window``'s mean rho for every market at once: ``signal`` and ``nifty`` hold one per row."""
+    blocks = _blocks(window.start or 0, window.stop or signal.shape[1], n_blocks)
+    out = []
+    for h in horizons:
+        fwd = random_market.forward_returns(nifty, int(h))
+        out += [random_market.rho_rows(signal[:, b], fwd[:, b], MIN_SPEARMAN_OBS) for b in blocks]
+    out = [r for r in out if np.isfinite(r).any()]
+    return np.mean(out, axis=0) if out else np.full(len(signal), np.nan)
 
-    Exact sign-flip over the holdout's blocks: were the two equally good, each
-    block's margin would be as likely to fall either way. With six blocks the
-    smallest p is 1/64, so only a lead in nearly every block passes. That is the
-    resolution the data has; neighbouring blocks share some forward returns, so
-    if anything it flatters.
-    """
+
+def block_margins(signal: np.ndarray, baseline: np.ndarray, nifty: np.ndarray, window: slice,
+                  horizons: Iterable[int], n_blocks: int = N_BLOCKS) -> list[float]:
+    """How far ``signal`` out-ranks ``baseline`` in each block of the window."""
     rets = [_forward_returns(nifty, int(h)) for h in horizons]
     diffs = []
     for blk in _blocks(window.start or 0, window.stop or len(signal), n_blocks):
@@ -190,57 +206,14 @@ def paired_margin(signal: np.ndarray, baseline: np.ndarray, nifty: np.ndarray, w
         d = [x for x in d if np.isfinite(x)]
         if d:
             diffs.append(float(np.sum(d)))
-    if not diffs:
-        return 1.0, []
-    v = np.array(diffs)
-    signs = np.array(list(product((1.0, -1.0), repeat=len(v))))
-    return float((signs @ v >= v.sum() - 1e-12).mean()), diffs
-
-
-def permutation_p_value(
-    signal: np.ndarray,
-    nifty: np.ndarray,
-    window: slice,
-    horizons: Iterable[int] = DEFAULT_HORIZONS,
-    n_perm: int = N_PERMUTATIONS,
-    seed: int = 12345,
-) -> float:
-    """One-sided share of circularly shifted signals matching or beating the real one.
-
-    One-sided because the claim is: a HIGH score precedes better returns. Tested
-    on size alone, the score turned upside down passed with the same p.
-
-    Circular shifts preserve the autocorrelation of both series and destroy
-    only their alignment, which is the relationship under test. A plain
-    shuffle would break the signal's own structure and produce an
-    unrealistically easy null.
-    """
-    start, stop = window.start or 0, window.stop or len(signal)
-    m = stop - start
-    min_shift = max(MIN_SPEARMAN_OBS, max(int(h) for h in horizons))
-    if m - 2 * min_shift <= 1:
-        return 1.0
-
-    seg = signal[start:stop].copy()
-    nif = nifty
-    actual = score_window(signal, nif, window, horizons)[0]
-
-    rng = np.random.default_rng(seed)
-    beat = 0
-    full = signal.copy()
-    for _ in range(n_perm):
-        shift = int(rng.integers(min_shift, m - min_shift))
-        full[start:stop] = np.roll(seg, shift)
-        if score_window(full, nif, window, horizons)[0] >= actual:
-            beat += 1
-    return (beat + 1.0) / (n_perm + 1.0)
+    return diffs
 
 
 def validate(
     mood_df: pd.DataFrame,
+    markets: RandomMarkets,
     horizons: Iterable[int] = DEFAULT_HORIZONS,
     holdout_fraction: float = HOLDOUT_FRACTION,
-    n_permutations: int = N_PERMUTATIONS,
     baseline: np.ndarray | None = None,
 ) -> ValidationReport:
     """Score the Mood Score on a holdout it had no part in shaping.
@@ -248,6 +221,10 @@ def validate(
     ``baseline`` is the null model — by default the negated PE ratio, i.e.
     "cheap is good" with no engine at all. The engine has to beat that to
     justify itself.
+
+    ``markets`` is the same engine, on the same predictors, run on markets
+    nothing predicts. Every p-value here is one-sided and read off them: the
+    claim is that a HIGH score precedes better returns.
     """
     horizons = [int(h) for h in horizons]
     n = len(mood_df)
@@ -272,7 +249,7 @@ def validate(
     dev_rho, _ = score_window(signal, nifty, dev, scored_on)
 
     base_rho, base_per_h = float("nan"), {}
-    margin, margin_p, diffs = float("nan"), 1.0, []
+    margin, margin_p, diffs = float("nan"), float("nan"), []
     if baseline is not None and np.isfinite(baseline).any():
         b = np.asarray(baseline, dtype=np.float64).copy()
         if "Is_Warmup" in mood_df.columns:
@@ -280,42 +257,58 @@ def validate(
         base_rho, _ = score_window(b, nifty, hold, scored_on)
         _, base_per_h = score_window(b, nifty, hold, horizons)
 
-    if not validated:
-        verdict, p = VERDICT_INSUFFICIENT, 1.0
-    else:
+    warm = (mood_df["Is_Warmup"].to_numpy(dtype=bool) if "Is_Warmup" in mood_df.columns
+            else np.zeros(n, dtype=bool))
+    sim = np.where(warm, np.nan, markets.mood)
+    sim_hold = score_window_rows(sim, markets.nifty, hold, scored_on)
+    dev_p, dev_chance = random_market.share_as_high(
+        dev_rho, score_window_rows(sim, markets.nifty, dev, scored_on))
+    if validated:
         hold_rho, _ = score_window(signal, nifty, hold, validated)
-        p = permutation_p_value(signal, nifty, hold, validated, n_permutations)
-        if not (hold_rho >= GATE_MIN_RHO and p <= GATE_MAX_P_VALUE):
-            verdict = VERDICT_NO_EDGE
-        elif not np.isfinite(base_rho):
-            verdict = VERDICT_UNCOMPARED
-        else:
-            verdict = ""
+    p, chance = random_market.share_as_high(hold_rho, sim_hold)
+
+    margin_chance = float("nan")
     if np.isfinite(base_rho):
         margin = float(hold_rho - base_rho)
-        margin_p, diffs = paired_margin(signal, b, nifty, hold, scored_on)
-        if not verdict:
-            verdict = (VERDICT_BELOW if margin < 0 else
-                       VERDICT_ABOVE if margin_p <= GATE_MAX_P_VALUE else VERDICT_LEVEL)
+        diffs = block_margins(signal, b, nifty, hold, scored_on)
+        sim_base = score_window_rows(np.where(warm, np.nan, -markets.pe), markets.nifty, hold, scored_on)
+        margin_p, margin_chance = random_market.share_as_high(margin, sim_hold - sim_base)
+
+    if not validated or not np.isfinite(p):
+        verdict = VERDICT_INSUFFICIENT
+    elif hold_rho < GATE_MIN_RHO:
+        verdict = VERDICT_NO_EDGE
+    elif p > GATE_MAX_P_VALUE:
+        verdict = VERDICT_UNPROVEN
+    elif not np.isfinite(base_rho):
+        verdict = VERDICT_UNCOMPARED
+    elif margin < 0:
+        verdict = VERDICT_BELOW
+    else:
+        verdict = VERDICT_ABOVE if margin > 0 and margin_p <= GATE_MAX_P_VALUE else VERDICT_LEVEL
     iw = independent_windows(n_hold, validated or horizons)
 
     return ValidationReport(
         verdict=verdict,
         holdout_rho=hold_rho,
         p_value=p,
+        chance_rho=chance,
         per_horizon=per_h,
         baseline_rho=float(base_rho),
         baseline_per_horizon=base_per_h,
         margin=margin,
         margin_p=margin_p,
+        margin_chance=margin_chance,
         blocks_ahead=sum(d > 0 for d in diffs),
         n_blocks=len(diffs),
         dev_rho=dev_rho,
+        dev_p=dev_p,
+        dev_chance=dev_chance,
         n_holdout=int(n - hold_start),
         holdout_start=str(mood_df["DATE"].iloc[hold_start].date()),
         independent_windows=iw,
         horizons=list(horizons),
-        n_permutations=int(n_permutations),
+        n_markets=len(markets),
         validated_horizons=list(validated),
         descriptive_horizons=list(descriptive),
     )

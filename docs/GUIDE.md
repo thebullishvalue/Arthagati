@@ -44,7 +44,7 @@ The [README](../README.md) is the overview; this is the detail.
 │  (validation.py)         │  │                                    │
 │                          │  │   Mood · Anumaan · WaveTrend       │
 │  Last 25% of the sheet · │──┤   Diagnostics · Precedent          │
-│  permutation null ·      │  │   (precedent.py) ·                 │
+│  random markets ·        │  │   (precedent.py) ·                 │
 │  −PE to beat             │  │   Predictor assessment             │
 └──────────────────────────┘  └────────────────────────────────────┘
 ```
@@ -198,9 +198,23 @@ do so better than the PE ratio it is built on? Nothing is fitted here.
 |---|---|
 | **Holdout** | The last 25% of the loaded sheet, re-scored on every run. Its start moves forward as rows are added |
 | **Statistic** | Mean Spearman rho over 6 contiguous blocks × horizons |
-| **Against chance** | 200 circular shifts of the signal against the same returns. **One-sided**: the claim is that a high score precedes better returns, so a score that ranks them backwards has no edge however strongly it does it |
-| **Against PE** | `−PE`, "cheap is good" with no engine, scored on the same rows and horizons. The margin is tested by an exact sign-flip over the 6 blocks, so p cannot go below 1/64 |
+| **Against chance** | The engine, with the active predictors, run on 1,000 **random markets** (below). p is the share that rank at least as well. **One-sided**: the claim is that a high score precedes better returns, so a score that ranks them backwards has no edge however strongly it does it |
+| **Against PE** | `−PE`, "cheap is good" with no engine, scored on the same rows and horizons. The margin's p is the share of random markets where the engine leads `−PE` by at least as much |
 | **Verdict horizons** | +20D, +60D and +125D, each only when the holdout has ≥10 independent windows of that length. The set is fixed: it used to grow with the sheet, which moved the headline when nothing else had changed |
+
+**Random markets** (`random_market.py`). Each is NIFTY's own daily returns redrawn in 20-day blocks, so its
+volatility and drift are real and its past says nothing about its future. PE follows from the price through
+the sheet's real earnings, price-to-book and dividend yield move with it, the other predictors stay as they
+are, and the engine runs on the result as it does on the sheet.
+
+Until v2.17.0 the null was the score shifted in time. That was wrong for a score like this one. PE falls when
+price falls, and inside a block of 200 days a low is only a low if price rose afterwards, so "cheap, then up"
+turns up in a market nobody can predict. A shift breaks the tie between the score and price, so the shifted
+copies scored about zero and the free part was counted as skill. On the reference sheet random markets average
++0.311 where shifted copies averaged none, and p went from 0.005 to 0.12.
+
+Limits: breadth and VIX move with the real market, not the random one, so the null for sets that lean on them
+is approximate. Earnings do not react to the simulated price.
 
 There is **no embargo** between the holdout and the rows before it. Nothing is fitted on those rows,
 so nothing can leak into the test; but the development rho's last forward windows do run into the
@@ -211,23 +225,27 @@ holdout, so read it as "the earlier rows", not as a clean second test.
 | **Edge Above PE** | Beats chance, and beats `−PE` with p ≤ 0.05 |
 | **Edge Not Above PE** | Beats chance; ahead of `−PE`, but by no more than luck could give |
 | **Edge Below PE** | Beats chance; `−PE` alone does better |
-| **No Edge** | Rho under 0.10, or p above 0.05 |
+| **Not Established** | The right way round, but p above 0.05: random markets do as well too often to call it an edge. Not the same as disproved |
+| **No Edge** | Rho under 0.10, or the wrong way round |
 | **Insufficient Data** | No horizon has ten independent windows |
 
 **Result on the reference sheet** (2006-06-08 → 2026-12-24, 2021-11-11 onward (1268 rows), Measured profile):
 
 ```
-verdict        Edge Below PE
-holdout rho    +0.455   (p = 0.005, 200 permutations, one-sided)
-−PE alone      +0.604   margin −0.149, ahead in 1 of 6 blocks
-by horizon     +20D +0.37   +60D +0.54   +125D +0.45   +250D +0.43*
-−PE alone      +20D +0.50   +60D +0.73   +125D +0.59   +250D +0.52*
+verdict          Not Established
+holdout rho      +0.455   (p = 0.121, 1,000 random markets, one-sided)
+random markets   +0.311   on average
+−PE alone        +0.604   margin −0.149; in random markets −0.199 on average
+by horizon       +20D +0.37   +60D +0.54   +125D +0.45   +250D +0.43*
+−PE alone        +20D +0.50   +60D +0.73   +125D +0.59   +250D +0.52*
 ```
 
-**Read the margin.** The score's edge over chance is real, and it is the PE anchor's. In August 2026
-the two were level (+0.538 against +0.532, on +20D and +60D); four months of rows later PE alone is
-clearly ahead, on every profile. An ablation across the pipeline, **recorded in August 2026**, had
-already shown the layers adding no rank information:
+**Read it plainly.** The score ranked the right way round, and about two thirds of that rho is what a
+market nobody can predict would have given. One random market in eight did as well. The gap to `−PE` says
+little either: random markets show a larger one, so it is not evidence that PE alone knows more.
+
+An ablation across the pipeline, **recorded in August 2026**, had shown the layers adding no rank
+information (raw rhos, with no null beside them):
 
 | Signal (August 2026) | dev rho | holdout rho |
 |---|---|---|
@@ -266,7 +284,7 @@ useful input.
 The quality gate rebuilt in v2.9.0 caught this every time and refused to
 activate. A component whose own gate rejects it on every real configuration
 is not a feature. The measurement apparatus it was built on — holdout,
-permutation null — survives as `validation.py`, pointed at the
+a null to compare with — survives as `validation.py`, pointed at the
 question the product actually needs answered.
 
 ### Precedent (the Analogs page)
@@ -287,11 +305,12 @@ days around it, not with a forecast.
 **The test.** The holdout is Validation's last 25% of rows. A horizon is tested where the holdout holds at
 least ten non-overlapping windows, 20, 60 and 125 sessions at most (Validation's verdict horizons); +250D is
 shown and marked descriptive. The statistic is the Bullish-minus-Bearish spread over the tested horizons, each scaled by
-its spread of returns; its p-value is one-sided, against 200 circular shifts of the band labels within the
-holdout, each at least max(60, longest horizon) rows, so every shifted series keeps the bands' run lengths.
+its spread of returns; its p-value is one-sided, against the same statistic on Validation's random markets.
+Markets whose score never spent 20 days on each side have no spread and are left out.
 The verdict is **Order Held** when the spread is positive before the holdout and on it at every tested horizon
 and p ≤ 0.05; **Insufficient Data** when no horizon can be tested or either side holds fewer than 20 holdout
-days; **No Order** otherwise.
+days; **No Order** when a spread is negative; **Not Established** when the order points the right way but random
+markets match it more than 5% of the time.
 
 **Episodes.** A stretch in one band; a break of under 20 sessions continues it, and a stretch of under 5
 days in the band is a crossing of the edge, counted in the base rate but not as an episode. Each episode
@@ -458,25 +477,29 @@ Sidebar → Model Configuration → **Predictor Profile**. Each preset carries t
 out-of-sample measurement that justifies it, so the choice is made against
 evidence rather than a name.
 
-| Profile | n | Development ρ | Holdout ρ | vs −PE |
-|---|---:|---:|---:|---:|
-| **Measured** *(default)* | 4 | +0.253 | +0.455 | −0.149 |
-| Rates & Liquidity | 8 | +0.221 | +0.408 | −0.196 |
-| Broad | 37 | +0.171 | +0.466 | −0.139 |
-| Valuation & Volatility | 5 | +0.107 | +0.488 | −0.116 |
-| Legacy · v2.9 | 12 | +0.127 | +0.483 | −0.121 |
-| Classic · v2.8 | 14 | +0.148 | +0.459 | −0.145 |
-| Minimal | 1 | +0.234 | +0.370 | −0.234 |
-| Breadth Only | 6 | +0.098 | +0.275 | −0.330 |
-| **Custom…** | — | — | — | — |
+| Profile | n | Development ρ | Dev p | Holdout ρ | By chance | p | vs −PE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Measured** *(default)* | 4 | +0.253 | 0.11 | +0.455 | +0.311 | 0.12 | −0.149 |
+| PE Only | 0 | +0.117 | 0.63 | +0.457 | +0.381 | 0.27 | −0.147 |
+| Rates & Liquidity | 8 | +0.221 | 0.20 | +0.408 | +0.331 | 0.29 | −0.196 |
+| Broad | 37 | +0.171 | 0.42 | +0.466 | +0.372 | 0.22 | −0.139 |
+| Valuation & Volatility | 5 | +0.107 | 0.74 | +0.488 | +0.398 | 0.21 | −0.116 |
+| Legacy · v2.9 | 12 | +0.127 | 0.64 | +0.483 | +0.384 | 0.20 | −0.121 |
+| Classic · v2.8 | 14 | +0.148 | 0.54 | +0.459 | +0.379 | 0.27 | −0.145 |
+| Minimal | 1 | +0.233 | 0.09 | +0.370 | +0.244 | 0.15 | −0.234 |
+| Breadth Only | 6 | +0.098 | 0.61 | +0.275 | +0.232 | 0.35 | −0.330 |
+| **Custom…** | — | — | — | — | — | — | — |
 
-All eight reach p = 0.005 against chance, and all eight trail `−PE` alone (+0.604). Measured on the
-reference sheet: 5,073 rows, 2006-06-08 → 2026-12-24, holdout 2021-11-11 onward (1268 rows), on
-+20D, +60D, +125D, 200 permutations.
+**No profile's holdout edge is established.** By chance is the holdout ρ the same preset averages in 1,000 random
+markets; p is the share that did at least as well. `−PE` alone scores +0.604. Measured on the reference sheet:
+5,073 rows, 2006-06-08 → 2026-12-24, holdout 2021-11-11 onward (1268 rows), on +20D, +60D, +125D.
 
-**Choose on the development column.** Picking a profile because its holdout number is highest makes
+**Choose on the development columns.** Picking a profile because its holdout number is highest makes
 the holdout part of the choice, and it can no longer test it. Measured is the default because it leads
-on development.
+on development rho, though it was chosen on those rows, so its development p flatters it.
+
+**PE Only** runs the same engine with no predictors: the PE and Earnings Yield percentile, rescaled and
+filtered as in every other profile. It is there to hold the others against, not as a better score.
 
 **These numbers are a record, not a live claim.** They were measured on one
 sheet on one date. The Validation page re-measures whatever set is
