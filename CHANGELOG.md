@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.19.2] — 2026-12-26 — *The model you left it on*
+### Changed
+- **A refresh keeps the predictor profile.** It used to come back at the default. Unlike a date it stays until
+  you change it. A Custom set comes back too, if the sheet still has every column of it. PE Only is still what
+  a new browser opens on.
+
+---
+
 ## [v2.19.1] — 2026-12-25 — *Where you left it*
 ### Changed
 - **A refresh keeps the chart window**, as it already kept the appearance. It used to come back at the

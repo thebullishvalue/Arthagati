@@ -71,7 +71,10 @@ st.set_page_config(
 
 from ui.theme import (
     inject_css,
-    keep_view, kept_appearance,
+    keep_columns,
+    keep_view,
+    kept_appearance,
+    kept_columns,
     progress_bar,
 )
 from ui.components import (
@@ -1740,6 +1743,19 @@ def profile_applies(key: str, present) -> bool:
     return bool(present) or PREDICTOR_PROFILES.get(key, {}).get("predictors") == []
 
 
+def first_model(profile: str | None, available: list[str]) -> tuple[str, tuple]:
+    """The profile and columns a session opens on: the ones this browser kept, if this sheet can run them."""
+    if profile == "custom":
+        kept = kept_columns("arthagati_columns", available)
+        if kept:
+            return profile, tuple(kept)
+    elif profile in PREDICTOR_PROFILES:
+        present, _ = resolve_profile(profile, available)
+        if profile_applies(profile, present):
+            return profile, tuple(present)
+    return DEFAULT_PROFILE, default_predictors(available)
+
+
 def default_predictors(available: list[str]) -> tuple:
     """The columns a first run starts on: the default profile's, or every eligible one if the sheet has none of them."""
     present, _ = resolve_profile(DEFAULT_PROFILE, available)
@@ -2112,6 +2128,8 @@ def main():
     st.session_state["theme"] = "light" if theme_choice() == "Paper" else "dark"
     inject_css(theme=st.session_state["theme"])
     keep_view("arthagati_window", "tf_selected", [t for t in TIMEFRAMES if t != "1W"], "1Y")
+    keep_view("arthagati_profile", "predictor_profile", [*PREDICTOR_PROFILES, "custom"], DEFAULT_PROFILE)
+    keep_columns("arthagati_columns", st.session_state.get("active_predictors"))
 
     st.session_state.setdefault("analysis_started", False)
     st.session_state.setdefault("active_predictors", None)
@@ -2185,8 +2203,8 @@ def main():
     ]
     current_preds = st.session_state.get("active_predictors")
     if current_preds is None:
-        st.session_state["active_predictors"] = default_predictors(available_predictors)
-        st.session_state.setdefault("predictor_profile", DEFAULT_PROFILE)
+        st.session_state["predictor_profile"], st.session_state["active_predictors"] = first_model(
+            st.session_state.get("predictor_profile"), available_predictors)
     else:
         valid = tuple(p for p in current_preds if p in available_predictors)
         # Empty on purpose under the PE profile; empty because the sheet lost the columns otherwise.
