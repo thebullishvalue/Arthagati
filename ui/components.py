@@ -615,9 +615,14 @@ def render_nav_brand(title: str = "ARTHAGATI", tagline: str = "अर्थग�
     )
 
 
+#: A dot stays on the line it ends: a name or a value that wraps never starts one with it.
+_DOT = "\u00a0· "
+
+
 def render_top_bar(
     *,
     target: str = "",
+    eyebrow: str = "Instrument",
     price: float | None = None,
     change_pct: float | None = None,
     status_label: str = "",
@@ -638,17 +643,17 @@ def render_top_bar(
     price/change when unresolved, e.g. before the target column has loaded).
     ``status_label``/``status_tone`` render as one chip summarising freshness
     at a glance — the full explanation lives in the notice rail below.
-    ``meta_items`` are key/value pairs shown right-aligned (as-of date,
-    horizon, spine size); ``meta`` is the legacy single-caption form and is
-    folded into them. ``open_strip=True`` leaves the bottom corners square
+    ``meta_items`` are the facts, two to six key/value pairs in a row of cells,
+    the as-of date last; ``meta`` is the legacy single-caption form and is
+    folded into them. Where each part stands at which width: theme.css, "TWO BANDS". ``open_strip=True`` leaves the bottom corners square
     for a ``toolbar_strip`` to dock flush underneath.
     """
     instrument_html = ""
     if target:
         instrument_html = (
             f'<div class="cb-instrument">'
-            f'<span class="eyebrow">Instrument</span>'
-            f'<span class="sym">{html_mod.escape(target)}</span>'
+            f'<span class="eyebrow">{html_mod.escape(eyebrow)}</span>'
+            f'<span class="sym">{html_mod.escape(target).replace(" · ", _DOT)}</span>'
             f'</div>'
         )
     quote_html = ""
@@ -676,20 +681,23 @@ def render_top_bar(
         items.append(("As of", meta.replace("As of ", "")))
     meta_html = "".join(
         f'<div class="cb-meta"><span class="k">{html_mod.escape(str(k))}</span>'
-        f'<span class="v">{_SIGNED.sub(chr(0x2212), html_mod.escape(str(v)))}</span></div>'
+        f'<span class="v">{_SIGNED.sub(chr(0x2212), html_mod.escape(str(v))).replace(" · ", _DOT)}</span></div>'
         for k, v in items if v
     )
     chip_html = render_chip(status_label, status_tone, as_html=True) if status_label else ""
+    status_html = f'<div class="cb-status">{chip_html}</div>' if chip_html else ""
+    facts_html = f'<div class="cb-facts">{meta_html}</div>' if meta_html else ""
     open_cls = " open" if open_strip else ""
     st.markdown(
-        f'<div class="command-bar{open_cls}">'
-        f'<div class="cb-left">'
+        f'<div class="command-bar{open_cls}"><div class="cb-in">'
+        f'<div class="cb-head">'
         f'<div class="cb-brand"><span class="mark">ARTHA<span class="accent-ink">GATI</span></span>'
         f'<span class="sub">अर्थगति</span></div>'
         f'{instrument_html}{quote_html}'
+        f'{status_html}'
         f'</div>'
-        f'<div class="cb-right">{meta_html}{chip_html}</div>'
-        f'</div>',
+        f'{facts_html}'
+        f'</div></div>',
         unsafe_allow_html=True,
     )
 

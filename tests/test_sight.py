@@ -87,3 +87,16 @@ def test_a_long_table_ends_half_way_down_a_row(monkeypatch):
         assert seen[-1] <= cap and (seen[-1] - 33) % 33 in (16, 17)      # 33: a header, and a row
     components.render_data_table(frame.head(3), max_height=380, label_col="Name")
     assert seen[-1] == 33 + 3 * 33 + 2
+
+
+def test_the_header_is_two_bands_with_a_place_for_each_part(monkeypatch):
+    said = []
+    monkeypatch.setattr(components.st, "markdown", lambda html, **_: said.append(html))
+    components.render_top_bar(target="A · B", price=1234.5, change_pct=-0.5, status_label="T-2",
+                              meta_items=[("Mood", "+1"), ("Prices", ""), ("As of", "24 Dec 2026")])
+    head, facts = said[0].split('<div class="cb-facts">')
+    order = [head.index(f'class="{c}"') for c in ("cb-brand", "cb-instrument", "cb-quote", "cb-status")]
+    assert order == sorted(order) and "A\u00a0· B" in head
+    assert facts.count('class="cb-meta"') == 2                     # a fact with nothing to say takes no cell
+    components.render_top_bar(target="LEDGER", eyebrow="Private")
+    assert "cb-facts" not in said[1] and "cb-status" not in said[1] and "Private" in said[1]

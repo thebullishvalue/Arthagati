@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - **Four colours that mean something:** green up, red down, amber caution, blue for the app itself. Section icons are grey.
   A direction is never colour alone: the figure carries its sign or arrow as well.
 - **Three greys, not four.** The last two could not be told apart.
+- **The header is in order at every width.** What it is, its value and its status stand in one band, the facts in a row of
+  cells under it: four across on a tablet, two and two on a phone. On a wide desk all of it is one line. The parts used to
+  drop wherever the room ran out, with a stray rule beside "As of".
 - **Explanations keep to about 70 letters a line.**
 - WaveTrend's WT1 line is violet, so it is not mistaken for the Mood Score.
 

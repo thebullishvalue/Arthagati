@@ -392,14 +392,22 @@
    window control moved into the chart panels — so the bar is always a closed
    block. Kept as a no-op guard in case a future strip returns. */
 .command-bar.open { border-radius: var(--r-lg); margin-bottom: var(--s4); }
-.command-bar .cb-left {
-    display: flex; align-items: center; gap: var(--s4);
-    min-width: 0; flex-wrap: wrap;
+/* TWO BANDS, EVERY PART WITH ITS OWN PLACE. The head says what this is, its value and its
+   status; the facts are a row of cells under it. They share one line only when both fit whole
+   (`.cb-in` wraps between the two and nowhere else). It was one wrapping line: on a tablet and a
+   phone each part dropped wherever the room ran out, its divider with it. Widths are the bar's
+   own (container), so an open rail counts. Every part draws its top and left hairline and the
+   bar clips the outer ones, so a divider is only ever between two things. */
+.command-bar { container: cb / inline-size; padding: 0; overflow: hidden; display: block; }
+.command-bar .cb-in { display: flex; flex-wrap: wrap; }
+.command-bar .cb-head {
+    flex: 999 1 auto; min-width: 0; margin: -1px 0 0 -1px;
+    display: flex; align-items: stretch;
+    border: solid var(--line); border-width: 1px 0 0 1px;
 }
-.command-bar .cb-brand {
-    display: flex; flex-direction: column; gap: 1px;
-    padding-right: var(--s4); border-right: 1px solid var(--line);
-}
+.command-bar .cb-head > * { padding: var(--s3) var(--s4); min-width: 0; }
+.command-bar .cb-head > * + *:not(.cb-status) { border-left: 1px solid var(--line); }
+.command-bar .cb-brand { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .command-bar .cb-brand .mark {
     font-family: var(--sans); font-weight: 700; font-size: var(--fs-sm);
     color: var(--ink); letter-spacing: 0.06em; text-transform: uppercase;
@@ -409,59 +417,64 @@
 .command-bar .cb-brand .sub {
     font-family: var(--mono); font-size: var(--fs-3xs);
     color: var(--ink-quaternary); text-transform: uppercase; letter-spacing: 0.14em;
-    line-height: 1;
+    line-height: 1.3;
 }
-/* Instrument identity: micro-label above, symbol below — so the eye can find
-   the symbol on the same baseline on every page regardless of name length. */
-.command-bar .cb-instrument {
-    display: flex; flex-direction: column; gap: 2px; min-width: 0;
+.command-bar .cb-instrument { display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.command-bar .cb-instrument .eyebrow, .command-bar .cb-meta .k {
+    font-family: var(--mono); font-size: var(--fs-3xs); font-weight: 500;
+    text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-quaternary);
+    line-height: 1.2;
 }
-.command-bar .cb-instrument .eyebrow {
-    font-family: var(--mono); font-size: var(--fs-3xs); font-weight: 600;
-    text-transform: uppercase; letter-spacing: 0.16em; color: var(--ink-quaternary);
-    line-height: 1;
-}
+/* The name is never cut: it takes a second line if it must. */
 .command-bar .cb-instrument .sym {
-    font-family: var(--mono);
-    font-size: var(--fs-md); font-weight: 700; color: var(--ink);
-    letter-spacing: -0.01em; line-height: 1.15;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34ch;
+    font-family: var(--mono); font-size: var(--fs-md); font-weight: 700; color: var(--ink);
+    letter-spacing: -0.01em; line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere;
 }
-/* The quote — price and change read as one unit, right-aligned to each
-   other so the change never drifts as the price gains a digit. */
 .command-bar .cb-quote {
-    display: flex; align-items: baseline; gap: var(--s3);
-    padding-left: var(--s4); border-left: 1px solid var(--line);
-    font-family: var(--mono);
+    display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 var(--s3);
+    font-family: var(--mono); white-space: nowrap;
 }
 .command-bar .cb-quote .px {
-    font-size: var(--fs-lg); font-weight: 600; color: var(--ink);
-    letter-spacing: -0.02em;
+    font-size: var(--fs-xl); font-weight: 600; color: var(--ink); letter-spacing: -0.02em; line-height: 1.2;
 }
 .command-bar .cb-quote .chg { font-size: var(--fs-sm); font-weight: 700; }
 .command-bar .cb-quote .chg.up   { color: var(--long); }
 .command-bar .cb-quote .chg.down { color: var(--short); }
 .command-bar .cb-quote .chg.flat { color: var(--ink-tertiary); }
-.command-bar .cb-right {
-    display: flex; align-items: center; gap: var(--s5); flex-wrap: wrap;
+/* The status belongs to the name, so it is always in the head's right corner. */
+.command-bar .cb-status { margin-left: auto; align-self: center; }
+.command-bar .cb-head > :is(.cb-brand, .cb-quote, .cb-status) { flex: none; }
+.command-bar .cb-facts {
+    flex: 1 1 auto; min-width: 0; margin: -1px 0 0 -1px; overflow: hidden;
+    display: grid; grid-auto-flow: column; grid-auto-columns: auto;
+    border: solid var(--line); border-width: 1px 0 0 1px;
 }
-/* Each meta pair is its own labelled column with a hairline between, so
-   "WINDOW 6M HORIZON 21D" cannot read as one run of text. At the 12px gap
-   this used before, the label of the next pair sat closer to the value of
-   the previous one than to its own. */
 .command-bar .cb-meta {
-    display: flex; flex-direction: column; gap: 2px; text-align: right;
-    font-family: var(--mono); white-space: nowrap;
+    display: flex; flex-direction: column; gap: 4px;
+    margin: -1px 0 0 -1px; padding: var(--s3) var(--s4); min-width: 0;
+    border: solid var(--line); border-width: 1px 0 0 1px; font-family: var(--mono);
 }
-.command-bar .cb-meta + .cb-meta {
-    padding-left: var(--s5); border-left: 1px solid var(--line);
+.command-bar .cb-meta .v { font-size: var(--fs-xs); color: var(--ink); font-weight: 500; line-height: 1.35; }
+/* The rail names the app; below this the bar has no room to say it twice. */
+@container cb (max-width: 760px) {
+    .command-bar .cb-brand { display: none; }
+    .command-bar .cb-brand + * { border-left: 0 !important; }
 }
-.command-bar .cb-meta .k {
-    font-size: var(--fs-3xs); text-transform: uppercase; letter-spacing: 0.14em;
-    color: var(--ink-quaternary); line-height: 1;
-}
-.command-bar .cb-meta .v {
-    font-size: var(--fs-xs); color: var(--ink-secondary); font-weight: 500; line-height: 1.3;
+/* Too narrow for one row of cells: two to a row, and of an odd number the first takes both. */
+@container cb (max-width: 440px) { .command-bar .cb-facts:has(> :nth-child(3)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .command-bar .cb-facts:has(> :nth-child(3):last-child) > :first-child { grid-column: 1 / -1; } }
+@container cb (max-width: 500px) { .command-bar .cb-facts:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container cb (max-width: 660px) { .command-bar .cb-facts:has(> :nth-child(5)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .command-bar .cb-facts:has(> :nth-child(5):last-child) > :first-child { grid-column: 1 / -1; } }
+@container cb (max-width: 800px) { .command-bar .cb-facts:has(> :nth-child(6)) { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container cb (max-width: 500px) { .command-bar .cb-facts:has(> :nth-child(6)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* A phone: the name and its status, then the value under the name. A status too long to stand
+   beside the name takes a line of its own. */
+@container cb (max-width: 520px) {
+    .command-bar .cb-head { flex-wrap: wrap; align-items: flex-start; }
+    .command-bar .cb-instrument { flex: 1 1 10.5rem; }
+    .command-bar .cb-status { margin-left: 0; align-self: flex-start; }
+    .command-bar .cb-head > .cb-quote { flex: 1 0 100%; order: 3; padding-top: 0; border-left: 0; }
 }
 
 /* ── Toolbar strip ────────────────────────────────────────────────────────
@@ -2766,7 +2779,6 @@ input::placeholder, textarea::placeholder {
     .command-bar { position: static; }
     /* The mark is the first thing to go — the tab title already says TATTVA,
        and the instrument does not. */
-    .command-bar .cb-brand { display: none; }
 }
 
 /* ── Touch ────────────────────────────────────────────────────────────────
@@ -2826,9 +2838,6 @@ input::placeholder, textarea::placeholder {
     .ticker { height: 34px; }
     /* Quote drops its divider and wraps under the symbol rather than
        shrinking; a price is the last thing that should get smaller. */
-    .command-bar .cb-quote { padding-left: 0; border-left: none; }
-    .command-bar .cb-right { width: 100%; justify-content: space-between; }
-    .command-bar .cb-meta { text-align: left; }
     .notice { grid-template-columns: 1fr; gap: var(--s1); }
     /* The window control keeps full width and scrolls rather than
        compressing its segments past a tappable size. */
@@ -2928,7 +2937,6 @@ input::placeholder, textarea::placeholder {
 /* The instrument chip clips at overflow: hidden with a 1.15 line box, which
    cut 2px off the tops of its capitals. Two pixels of room inside the clip,
    given back outside it, so the bar keeps its height. */
-.command-bar .cb-instrument .sym { padding-block: 2px; margin-block: -2px; }
 
 /* A slider's min/max labels appear on hover in the NATIVE theme's text colour
    (near-white at 60%) — invisible on Paper. Its value takes the accent. */
