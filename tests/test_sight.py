@@ -96,7 +96,12 @@ def test_the_header_is_two_bands_with_a_place_for_each_part(monkeypatch):
                               meta_items=[("Mood", "+1"), ("Prices", ""), ("As of", "24 Dec 2026")])
     head, facts = said[0].split('<div class="cb-facts">')
     order = [head.index(f'class="{c}"') for c in ("cb-brand", "cb-instrument", "cb-quote", "cb-status")]
-    assert order == sorted(order) and "A\u00a0· B" in head
+    assert order == sorted(order) and '<span class="phrase">A\u00a0·</span> <span class="phrase">B</span>' in head
     assert facts.count('class="cb-meta"') == 2                     # a fact with nothing to say takes no cell
     components.render_top_bar(target="LEDGER", eyebrow="Private")
     assert "cb-facts" not in said[1] and "cb-status" not in said[1] and "Private" in said[1]
+
+
+def test_a_panel_head_keeps_its_status_in_the_corner():
+    assert "margin-left: auto" not in CSS.split('[class*="st-key-panelrow-"] { flex-wrap: wrap')[1].split("The rail's tagline")[0]
+    assert '[class*="st-key-panelrow-"] [data-testid="stButtonGroup"] { width: fit-content; }' not in CSS

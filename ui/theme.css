@@ -523,7 +523,6 @@
     align-self: stretch !important; height: auto !important;
     display: flex !important; align-items: center !important;
 }
-[class*="st-key-panelrow-"] [data-testid="stButtonGroup"] { width: fit-content; }
 /* Streamlit wraps markdown in two more boxes, and one of them collapses to
    zero height no matter what the container above it does — stretch the
    container and the collapse simply moves down a level. `display: contents`
@@ -2233,7 +2232,7 @@
 .panel-hdr .ph-right {
     display: flex; align-items: center; gap: var(--s3);
     font-family: var(--mono); font-size: var(--fs-2xs); color: var(--ink-quaternary);
-    margin-left: auto;
+    white-space: nowrap;
 }
 .panel-foot {
     padding: var(--s3) var(--s4);
@@ -2910,12 +2909,21 @@ input::placeholder, textarea::placeholder {
    untappable). The row wraps; the header shrinks and wraps its own text, and
    the control drops to its own line, still on the right. */
 [class*="st-key-panelrow-"] { flex-wrap: wrap !important; row-gap: var(--s2) !important; }
+/* Beside the words when all of it fits on one line; otherwise a line of its own, the whole of it.
+   The header takes the spare room (999 to 1) while they share a line, so the control stays its
+   natural size there and fills its own line when it has one. */
 [class*="st-key-panelrow-"] > [data-testid="stElementContainer"]:has(.panel-hdr) {
-    flex: 1 1 auto !important; min-width: 0 !important;
+    flex: 999 1 auto !important; min-width: 0 !important; max-width: 100% !important;
 }
+[class*="st-key-panelrow-"] > [data-testid="stElementContainer"]:has(.panel-hdr) .panel-hdr { flex: 1 1 auto; min-width: 0; }
+[class*="st-key-panelrow-"] > [data-testid="stElementContainer"]:has(.panel-hdr) .ph-left { flex: 1 1 auto; }
+[class*="st-key-panelrow-"] > [data-testid="stElementContainer"]:has(.panel-hdr) .panel-hdr { flex-wrap: nowrap; }
 [class*="st-key-panelrow-"] > [data-testid="stElementContainer"]:not(:has(.panel-hdr)) {
-    margin-left: auto !important;
+    flex: 1 1 auto !important; max-width: 100% !important;
 }
+[class*="st-key-panelrow-"] [data-testid="stButtonGroup"],
+[class*="st-key-panelrow-"] [data-testid="stButtonGroup"] > div { width: 100% !important; max-width: none !important; }
+[class*="st-key-panelrow-"] [data-testid="stButtonGroup"] button { flex: 1 1 auto !important; }
 
 /* The rail's tagline was one line with an ellipsis and lost its last word at
    every width ("… PORTFOLIO LE…"). The 64px brand band holds two lines. */
@@ -3400,6 +3408,14 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
    title wraps only when it alone is wider than the panel. An empty right-hand slot
    wrapped onto a row of its own and added 16px of empty band under the header. */
 .panel-hdr .ph-left { flex: 1 1 auto; flex-wrap: wrap; row-gap: var(--s1); }
+/* A line of phrases breaks at a dot, never inside a phrase that fits; the dot stays on the line it ends. */
+.phrase { display: inline-block; }
+/* The status keeps the right corner of the first line; the words give way and wrap beside it. It had
+   dropped to a line of its own at the right, between the words and the window control. Only where the
+   words would be left with less than 9rem does it go under them, at the left. */
+.panel-hdr:has(> .ph-right:not(:empty)) .ph-left { flex: 1 1 9rem; }
+.panel-hdr .ph-left:empty { flex: 1 1 0 !important; }
+.panel-hdr .ph-right { flex: none; max-width: 100%; flex-wrap: wrap; row-gap: var(--s1); }
 .panel-hdr .ph-title { flex: 0 1 auto; min-width: 0; }
 .panel-hdr .ph-context { flex: 1 1 14rem; min-width: 0; }
 .panel-hdr .ph-right:empty { display: none; }

@@ -192,6 +192,15 @@ def render_note(text: str) -> None:
 # of markdown can wrap. The container carries `key="panel-<id>"`, and
 # theme.css styles `[class*="st-key-panel-"]`.
 
+def _phrases(text) -> str:
+    """Escaped, with each part of "A · B · C" kept whole, so a line that wraps breaks at a dot."""
+    parts = html_mod.escape(str(text)).split(" · ")
+    if len(parts) == 1:
+        return parts[0]
+    return " ".join(f'<span class="phrase">{p}{chr(0xa0) + "·" if i < len(parts) - 1 else ""}</span>'
+                    for i, p in enumerate(parts))
+
+
 def render_panel_header(
     title: str = "",
     *,
@@ -213,7 +222,7 @@ def render_panel_header(
     if title:
         left += f'<span class="ph-title">{html_mod.escape(title)}</span>'
     if context:
-        left += f'<span class="ph-context">{html_mod.escape(context)}</span>'
+        left += f'<span class="ph-context">{_phrases(context)}</span>'
     right = ""
     if meta:
         right += f'<span>{html_mod.escape(meta)}</span>'
@@ -615,10 +624,6 @@ def render_nav_brand(title: str = "ARTHAGATI", tagline: str = "अर्थग�
     )
 
 
-#: A dot stays on the line it ends: a name or a value that wraps never starts one with it.
-_DOT = "\u00a0· "
-
-
 def render_top_bar(
     *,
     target: str = "",
@@ -653,7 +658,7 @@ def render_top_bar(
         instrument_html = (
             f'<div class="cb-instrument">'
             f'<span class="eyebrow">{html_mod.escape(eyebrow)}</span>'
-            f'<span class="sym">{html_mod.escape(target).replace(" · ", _DOT)}</span>'
+            f'<span class="sym">{_phrases(target)}</span>'
             f'</div>'
         )
     quote_html = ""
@@ -681,7 +686,7 @@ def render_top_bar(
         items.append(("As of", meta.replace("As of ", "")))
     meta_html = "".join(
         f'<div class="cb-meta"><span class="k">{html_mod.escape(str(k))}</span>'
-        f'<span class="v">{_SIGNED.sub(chr(0x2212), html_mod.escape(str(v))).replace(" · ", _DOT)}</span></div>'
+        f'<span class="v">{_SIGNED.sub(chr(0x2212), _phrases(v))}</span></div>'
         for k, v in items if v
     )
     chip_html = render_chip(status_label, status_tone, as_html=True) if status_label else ""

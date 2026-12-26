@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - **The header is in order at every width.** What it is, its value and its status stand in one band, the facts in a row of
   cells under it: four across on a tablet, two and two on a phone. On a wide desk all of it is one line. The parts used to
   drop wherever the room ran out, with a stray rule beside "As of".
+- **A chart's head is in order too.** Its words stand at the left and its status in the right corner. The window control is
+  beside them when all of it fits on one line, and otherwise has the whole of the next one. On a phone the status had
+  been left on a line of its own between the two. A line of phrases now breaks at a dot, not in the middle of "OU PATH".
 - **Explanations keep to about 70 letters a line.**
 - WaveTrend's WT1 line is violet, so it is not mistaken for the Mood Score.
 
