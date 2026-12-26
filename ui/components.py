@@ -863,6 +863,7 @@ def render_ticker(frame, instruments: tuple[str, ...] = TICKER_INSTRUMENTS,
     st.markdown(
         f'<div class="ticker" role="marquee" aria-label="Live series tape">'
         f'<div class="tt-track" style="--tt-duration:{duration:.0f}s">{run}{run}</div>'
+        f'<details class="tt-hold"><summary aria-label="Pause the tape" title="Pause the tape"></summary></details>'
         f'</div>',
         unsafe_allow_html=True,
     )
@@ -947,38 +948,38 @@ def render_interpretation_card(
 # and a stale colour here is the visible symptom. Header rule/hover use the
 # primary ACCENT (not amber — amber is caution/warning only in this system).
 _TABLE_TOKENS_DARK = {
-    "ink_primary":   "#E6EAF1",   # --ink
-    "ink_tertiary":  "#8B95A6",   # --ink-tertiary
-    "border":        "rgba(255, 255, 255, 0.07)",   # --line
-    "border_subtle": "rgba(255, 255, 255, 0.035)",  # --line-faint
-    "accent":        "#4C7DF0",   # --accent
-    "emerald":       "#2CA36B",   # --long   (positive numeric cells)
-    "rose":          "#DD5A5A",   # --short  (negative numeric cells)
-    "accent_border": "rgba(76, 125, 240, 0.34)",
-    "accent_hover":  "rgba(76, 125, 240, 0.10)",
+    "ink_primary":   "#E1E7F0",   # --ink
+    "ink_tertiary":  "#B0B9C6",   # --ink-tertiary
+    "border":        "rgba(255, 255, 255, 0.14)",   # --line
+    "border_subtle": "rgba(255, 255, 255, 0.07)",   # --line-faint
+    "accent":        "#9DBDF9",   # --accent
+    "emerald":       "#5CDDBB",   # --long   (positive numeric cells)
+    "rose":          "#F4A39C",   # --short  (negative numeric cells)
+    "accent_border": "rgba(157, 189, 249, 0.34)",
+    "accent_hover":  "rgba(157, 189, 249, 0.08)",
     "row_odd":       "rgba(255, 255, 255, 0.015)",
     "row_even":      "transparent",
-    "surface_a":     "#0F1217",   # --surface-1
-    "surface_b":     "#0F1217",
-    "header_a":      "#151920",   # --surface-2
-    "header_b":      "#151920",
+    "surface_a":     "#1C2025",   # --surface-1
+    "surface_b":     "#1C2025",
+    "header_a":      "#262B32",   # --surface-2
+    "header_b":      "#262B32",
 }
 _TABLE_TOKENS_LIGHT = {
-    "ink_primary":   "#141920",
-    "ink_tertiary":  "#5E6979",
-    "border":        "rgba(15, 23, 42, 0.10)",
-    "border_subtle": "rgba(15, 23, 42, 0.05)",
-    "accent":        "#2B5FD9",
-    "emerald":       "#0F7A54",
-    "rose":          "#C0392F",
-    "accent_border": "rgba(43, 95, 217, 0.32)",
-    "accent_hover":  "rgba(43, 95, 217, 0.07)",
+    "ink_primary":   "#141920",   # --ink
+    "ink_tertiary":  "#444E5B",   # --ink-tertiary
+    "border":        "rgba(15, 23, 42, 0.18)",   # --line
+    "border_subtle": "rgba(15, 23, 42, 0.08)",   # --line-faint
+    "accent":        "#114C8C",   # --accent
+    "emerald":       "#07594A",   # --long   (positive numeric cells)
+    "rose":          "#8A1F3B",   # --short  (negative numeric cells)
+    "accent_border": "rgba(17, 76, 140, 0.34)",
+    "accent_hover":  "rgba(17, 76, 140, 0.08)",
     "row_odd":       "rgba(15, 23, 42, 0.022)",
     "row_even":      "transparent",
-    "surface_a":     "#FFFFFF",
+    "surface_a":     "#FFFFFF",   # --surface-1
     "surface_b":     "#FFFFFF",
-    "header_a":      "#EEF1F5",
-    "header_b":      "#EEF1F5",
+    "header_a":      "#F3F5F8",   # --surface-2
+    "header_b":      "#F3F5F8",
 }
 
 
@@ -1324,8 +1325,8 @@ def render_data_table(
     # The fix is to stop guessing: the padding, line box and rule below are
     # written into the CSS from these same constants, so the height is true by
     # construction rather than by two numbers happening to agree.
-    _PAD_Y, _LINE_H, _RULE = 6, 17, 1               # body cell
-    _HPAD_Y, _HLINE_H = 8, 13                       # header cell
+    _PAD_Y, _LINE_H, _RULE = 6, 20, 1               # body cell
+    _HPAD_Y, _HLINE_H = 8, 16                       # header cell
     _TOP_PAD = 0                                    # .tt-scroll padding-top
     row_h = max(row_height, _PAD_Y * 2 + _LINE_H + _RULE)
     header_h = _HPAD_Y * 2 + _HLINE_H + _RULE
@@ -1369,8 +1370,8 @@ def render_data_table(
        a column, not a claim about it. */
     thead th {{ position:sticky; top:0; z-index:2;
         background:{t['header_a']};
-        color:{t['ink_tertiary']}; font-size:0.625rem; font-weight:600;
-        text-transform:uppercase; letter-spacing:0.12em;
+        color:{t['ink_tertiary']}; font-size:0.75rem; font-weight:600;
+        text-transform:uppercase; letter-spacing:0.06em;
         padding:{_HPAD_Y}px 0.75rem; line-height:{_HLINE_H}px;
         border-bottom:{_RULE}px solid {t['border']}; text-align:left; white-space:nowrap; }}
     thead th.num {{ text-align:right; }}
@@ -1379,7 +1380,7 @@ def render_data_table(
     tbody tr {{ border-bottom:{_RULE}px solid {t['border_subtle']};
                 transition:background 120ms cubic-bezier(0.2,0,0,1); }}
     tbody tr:hover {{ background:{t['accent_hover']}; }}
-    tbody td {{ padding:{_PAD_Y}px 0.75rem; color:{t['ink_primary']}; font-size:0.6875rem;
+    tbody td {{ padding:{_PAD_Y}px 0.75rem; color:{t['ink_primary']}; font-size:0.875rem;
                 line-height:{_LINE_H}px; vertical-align:middle; white-space:nowrap; }}
     tbody td.num {{ text-align:right; }}
     tbody td.lbl {{ font-weight:600; color:{t['ink_primary']}; }}

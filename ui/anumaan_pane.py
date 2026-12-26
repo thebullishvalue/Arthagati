@@ -255,7 +255,7 @@ def add_pane(fig: go.Figure, df: pd.DataFrame, row: int, *, span_ms: float) -> N
             x=1.0, y=y, xref=f"{xref} domain", yref=yref,
             text=text, showarrow=False, xanchor="right", xshift=-4, align="left",
             bgcolor=_rgba(panel_bg(), 0.85),
-            font=dict(size=9, color=colour, family="JetBrains Mono, monospace"),
+            font=dict(size=12, color=colour, family="JetBrains Mono, monospace"),
         )
 
 

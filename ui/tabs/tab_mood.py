@@ -316,7 +316,7 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
                                    line=dict(color=brass, width=1.1, dash="dash")),
                       row=r_wt, col=1)
         fig.add_trace(go.Scattergl(x=df["DATE"], y=df["WT1"], mode="lines",
-                                   name="WT1 wave", line=dict(color=chart_color("cyan"), width=1.5)),
+                                   name="WT1 wave", line=dict(color=chart_color("violet"), width=1.5)),
                       row=r_wt, col=1)
 
         # Bands are calibrated from the full history of |WT1|: LazyBear's

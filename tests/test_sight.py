@@ -1,0 +1,76 @@
+"""The look's promises, held by arithmetic: every colour text is set in clears 7:1 on every ground it stands on, in
+both themes; charts and tables use the page's own values; nothing is set under 12px; the tape can be stopped."""
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from ui import components, theme  # noqa: E402
+
+CSS = (ROOT / "ui" / "theme.css").read_text(encoding="utf-8")
+TEXT = ("ink", "ink-secondary", "ink-tertiary", "accent", "long", "short", "caution", "violet")
+
+
+def _tokens(css: str) -> dict:
+    return dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9A-Fa-f]{6})", css))
+
+
+SLATE = _tokens(CSS)
+PAPER = {**SLATE, **_tokens(theme.LIGHT_TOKENS)}
+
+
+def _lum(h: str) -> float:
+    v = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in v)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def ratio(a: str, b: str) -> float:
+    hi, lo = sorted((_lum(a), _lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+@pytest.mark.parametrize("name,t", [("Slate", SLATE), ("Paper", PAPER)])
+def test_text_clears_seven_to_one(name, t):
+    low = {(k, g): round(ratio(t[k], t[g]), 2) for k in TEXT for g in ("bg", "surface-1", "surface-2")
+           if ratio(t[k], t[g]) < 7.0}
+    assert not low, f"{name}: {low}"
+    assert ratio("#FFFFFF", t["accent-solid"]) >= 7.0
+
+
+@pytest.mark.parametrize("t", [SLATE, PAPER])
+def test_a_card_stands_off_the_canvas(t):
+    assert ratio(t["bg"], t["surface-1"]) >= 1.15
+
+
+@pytest.mark.parametrize("palette,table,t", [
+    (theme._PALETTE_RGB, components._TABLE_TOKENS_DARK, SLATE),
+    (theme._PALETTE_LIGHT, components._TABLE_TOKENS_LIGHT, PAPER)])
+def test_charts_and_tables_use_the_pages_colours(palette, table, t):
+    drawn = {k: "#%02X%02X%02X" % v for k, v in palette.items()}
+    for chart, token in (("emerald", "long"), ("rose", "short"), ("accent", "accent"), ("amber", "caution"),
+                         ("violet", "violet"), ("slate", "ink-tertiary")):
+        assert drawn[chart] == t[token].upper()
+    for cell, token in (("ink_primary", "ink"), ("ink_tertiary", "ink-tertiary"), ("accent", "accent"),
+                        ("emerald", "long"), ("rose", "short"), ("surface_a", "surface-1"), ("header_a", "surface-2")):
+        assert table[cell] == t[token]
+
+
+def test_nothing_is_set_under_twelve_pixels():
+    sizes = {k: float(v) * 16 for k, v in re.findall(r"--(fs-[a-z0-9]+):\s*([\d.]+)rem", CSS)}
+    assert min(sizes.values()) >= 12
+    for f in [*ROOT.glob("ui/*.py"), *ROOT.glob("ui/tabs/*.py")]:
+        small = re.findall(r"font=dict\([^)]*size=(\d+)|_FONT = dict\(size=(\d+)", f.read_text(encoding="utf-8"))
+        assert all(int(a or b) >= 12 for a, b in small), f.name
+
+
+def test_the_tape_has_a_pause(monkeypatch):
+    import pandas as pd
+    said = []
+    monkeypatch.setattr(components.st, "markdown", lambda html, **_: said.append(html))
+    components.render_ticker(pd.DataFrame({"NIFTY": [100.0, 101.0]}), ("NIFTY",))
+    assert '<details class="tt-hold"><summary aria-label="Pause the tape"' in said[0]
+    assert ".ticker:has(> .tt-hold[open]) .tt-track { animation-play-state: paused; }" in CSS

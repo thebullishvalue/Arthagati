@@ -202,6 +202,8 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, random_markets) -> None:
             cliponaxis=False,
             hovertemplate=name + " · %{x}  rho %{y:.3f}<extra></extra>"))
     fig.add_hline(y=0, line_color=grid_rgba(0.11), line_width=1)
+    # A label keeps its 12px or is not drawn: on a phone Plotly shrank these past reading. The hover has each value.
+    fig.update_layout(uniformtext=dict(minsize=12, mode="hide"))
     fig.update_layout(**chart_layout(height=340, show_legend=True))
     fig.update_layout(hovermode="closest", barmode="group", bargap=0.45, bargroupgap=0.08)
     style_axes(fig, y_title="Spearman rho")

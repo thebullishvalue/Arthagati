@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.20.0] — 2026-12-26 — *Clear Sight*
+
+### Changed
+- **Easier to read, in both appearances.** Text now stands at 7:1 or more against what it sits on (it was 4.5:1). Nothing
+  is set under 12px: labels are 12, figures and tables 14, explanations 16. Pages are about a tenth longer for it.
+- **Cards you can see the edge of.** Slate's canvas is a dark grey, not near-black, and Paper's a soft grey; cards stand
+  clearly off both.
+- **Four colours that mean something:** green up, red down, amber caution, blue for the app itself. Section icons are grey.
+  A direction is never colour alone: the figure carries its sign or arrow as well.
+- **Three greys, not four.** The last two could not be told apart.
+- **Explanations keep to about 70 letters a line.**
+- WaveTrend's WT1 line is violet, so it is not mistaken for the Mood Score.
+
+### Fixed
+- **The tape can be paused** with its own button. It stopped only under a mouse, so a tablet could never stop it.
+- On touch, the chart's toolbar has a row of its own and buttons a finger can hit; it used to cover the top of the plot.
+- Five cards stand as three and two on a tablet, instead of five narrow ones.
+- On a phone the window control stays on one line, and a bar's label is never shrunk.
+- A device set to "increase contrast" is now given it.
+
 ## [v2.19.2] — 2026-12-26 — *The model you left it on*
 ### Changed
 - **A refresh keeps the predictor profile.** It used to come back at the default. Unlike a date it stays until

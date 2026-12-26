@@ -126,7 +126,7 @@ def _order_chart(r: dict, focus: str) -> go.Figure:
     style_axes(fig, y_title="Mean return (%)", row=1, col=1)
     style_axes(fig, y_title="Mean return (%)", row=2, col=1)
     for a in fig.layout.annotations:          # the two row titles, in the axis face, flush left
-        a.font = dict(size=10, family="JetBrains Mono, monospace", color=chart_color("slate"))
+        a.font = dict(size=12, family="JetBrains Mono, monospace", color=chart_color("slate"))
         a.x, a.xanchor = 0.0, "left"
     return fig
 
@@ -446,7 +446,7 @@ def _history_chart(mood_df: pd.DataFrame, r: dict) -> go.Figure:
         if heavy["weight"] >= 25:
             mid = pd.Timestamp(heavy["start"]) + (pd.Timestamp(heavy["end"]) - pd.Timestamp(heavy["start"])) / 2
             fig.add_annotation(x=mid, y=band, xref="x2", yref="y2", showarrow=False, text=f"{heavy['weight']:.0f}%",
-                               font=dict(size=10, family="JetBrains Mono, monospace",
+                               font=dict(size=12, family="JetBrains Mono, monospace",
                                          color=_ink_on(chart_color(colour), alpha)))
 
     first_scored = dates[int(np.flatnonzero(b >= 0)[0])] if (b >= 0).any() else dates.iloc[-1]
@@ -459,7 +459,7 @@ def _history_chart(mood_df: pd.DataFrame, r: dict) -> go.Figure:
                       line=dict(color=tick, width=1.5, dash="dash"))
         fig.add_annotation(x=x0, y=1, xref="x", yref="paper", yanchor="bottom", xanchor="right", xshift=-4,
                            text=f"holdout from {_day(r['holdout_start'])}", showarrow=False,
-                           font=dict(size=10, family="JetBrains Mono, monospace", color=tick))
+                           font=dict(size=12, family="JetBrains Mono, monospace", color=tick))
 
     fig.update_layout(**chart_layout(height=470, show_legend=False))
     fig.update_layout(barmode="overlay", hovermode="x", bargap=0)
@@ -485,7 +485,7 @@ def _ink_on(fill_hex: str, alpha: float) -> str:
     rgb = [alpha * int(fill[i:i + 2], 16) + (1 - alpha) * int(ground[i:i + 2], 16) for i in (0, 2, 4)]
     lin = [(c / 255) / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb]
     lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
-    return "#FFFFFF" if lum < 0.36 else "#141920"
+    return "#FFFFFF" if lum < 0.19 else "#141920"
 
 
 def _detail_table(r: dict) -> pd.DataFrame:
