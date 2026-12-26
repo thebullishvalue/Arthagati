@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - **One ring on a list you are using.** A small blue pill stood beside the chosen values in a multiple-choice list: the
   focus ring of the hidden typing field, inside the box that already shows it. A slider's handle had two rings as well.
 - **One line under the name in the rail.** After a run the page list drew a second line 1px under it.
+- **A chart title that ran off a small phone fits.** On Analogs, "Before the holdout · to 11 Nov 2021" was cut at 320px. It
+  reads "Before · to 11 Nov 2021", over "Holdout · from 11 Nov 2021".
+- **The family skill** has these rules, and a check for each fault found by eye.
 - **Explanations keep to about 70 letters a line.**
 - WaveTrend's WT1 line is violet, so it is not mistaken for the Mood Score.
 

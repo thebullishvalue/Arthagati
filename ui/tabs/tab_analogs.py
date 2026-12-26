@@ -96,7 +96,7 @@ def _order_chart(r: dict, focus: str) -> go.Figure:
     hs = r["horizons"]
     desc = set(r["descriptive_horizons"])
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, shared_yaxes="all", vertical_spacing=0.12,
-                        subplot_titles=(f"Before the holdout · to {_day(r['holdout_start'])}",
+                        subplot_titles=(f"Before · to {_day(r['holdout_start'])}",
                                         f"Holdout · from {_day(r['holdout_start'])}"))
     x = [f"+{h}D" + (" *" if h in desc else "") for h in hs]
     for row, split in ((1, "Development"), (2, "Holdout")):
