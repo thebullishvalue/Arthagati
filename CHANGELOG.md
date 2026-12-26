@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - **A chart's head is in order too.** Its words stand at the left and its status in the right corner. The window control is
   beside them when all of it fits on one line, and otherwise has the whole of the next one. On a phone the status had
   been left on a line of its own between the two. A line of phrases now breaks at a dot, not in the middle of "OU PATH".
+- **One ring on a list you are using.** A small blue pill stood beside the chosen values in a multiple-choice list: the
+  focus ring of the hidden typing field, inside the box that already shows it. A slider's handle had two rings as well.
+- **One line under the name in the rail.** After a run the page list drew a second line 1px under it.
 - **Explanations keep to about 70 letters a line.**
 - WaveTrend's WT1 line is violet, so it is not mistaken for the Mood Score.
 

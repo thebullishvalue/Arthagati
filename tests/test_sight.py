@@ -105,3 +105,8 @@ def test_the_header_is_two_bands_with_a_place_for_each_part(monkeypatch):
 def test_a_panel_head_keeps_its_status_in_the_corner():
     assert "margin-left: auto" not in CSS.split('[class*="st-key-panelrow-"] { flex-wrap: wrap')[1].split("The rail's tagline")[0]
     assert '[class*="st-key-panelrow-"] [data-testid="stButtonGroup"] { width: fit-content; }' not in CSS
+
+
+def test_a_list_shows_its_focus_once():
+    assert not re.search(r'\n\[data-testid="stSidebarNav"\] \{[^}]*border-top', CSS)      # the brand's line is the only one
+    assert '[data-baseweb="select"] input:is(:focus, :focus-visible) { outline: none !important; }' in CSS

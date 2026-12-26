@@ -250,16 +250,12 @@
     outline-offset: 2px;
     border-radius: var(--r-sm);
 }
-/* …except the selectbox's own input, which is a 2px-wide type-to-search field
-   BaseWeb hides beside the value. A 2px ring with a 2px offset around a 2px x
-   22px box is not a focus indicator, it is a blue pill floating next to the
-   text — which is exactly what it looked like. Focus is not lost: the control
-   around it takes the accent border on `:focus-within`, so the keyboard user
-   still sees where they are, on a box they can actually see. */
-.stApp .stSelectbox input:focus-visible,
-.stApp .stSelectbox input:focus {
-    outline: none !important;
-}
+/* …except the typing field inside a list, single or multiple: BaseWeb keeps it 2px wide beside the
+   values, and a ring round that is a blue pill floating in the box. The box itself takes the accent
+   border on `:focus-within`, so the place is still marked, once. The multiple one had been missed. */
+.stApp [data-baseweb="select"] input:is(:focus, :focus-visible) { outline: none !important; }
+/* A slider's handle had two: Streamlit's halo, in the Slate accent on Paper too, inside the ring. */
+.stApp [data-testid="stSlider"] [role="slider"]:is(:focus, :focus-visible) { box-shadow: none !important; }
 
 ::-webkit-scrollbar { width: 9px; height: 9px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -1644,10 +1640,8 @@
 .rail-readout .v.caution{ color: var(--caution); }
 
 /* Streamlit's native multipage nav (st.navigation/st.Page), restyled. */
-[data-testid="stSidebarNav"] {
-    padding-top: var(--s3);
-    border-top: 1px solid var(--line);
-}
+/* No line of its own: the brand band above ends in one, and the two drew 1px apart. */
+[data-testid="stSidebarNav"] { padding-top: calc(var(--s3) + 1px); }
 [data-testid="stSidebarNavItems"] { gap: 1px; }
 [data-testid="stNavSectionHeader"] {
     font-family: var(--mono) !important; font-size: var(--fs-3xs) !important; font-weight: 700 !important;
