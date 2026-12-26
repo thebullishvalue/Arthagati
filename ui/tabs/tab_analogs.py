@@ -46,7 +46,9 @@ from ui.components import (
     render_section_header,
     render_table_panel,
 )
-from ui.theme import _chart_theme, chart_color, chart_layout, chart_rgba, grid_rgba, panel_bg, style_axes
+from ui.theme import (
+    PLOTLY_MARGIN, _chart_theme, chart_color, chart_layout, chart_rgba, grid_rgba, panel_bg, style_axes,
+)
 
 #: Band → (chart colour, card tier, chip tone, bar fill). Bullish is emerald and Bearish rose, as on every page.
 _BAND_STYLE = {
@@ -223,7 +225,7 @@ def _render_anchor(r: dict) -> None:
         gap = (bm - am) if bm is not None and am is not None else None
         thin = b_.get("windows", 0) < val.MIN_INDEPENDENT_WINDOWS
         cards.append({
-            "label": f"+{h}D · {band} vs all days" + (" *" if thin else ""),
+            "label": f"+{h}D · vs all days" + (" *" if thin else ""),
             "value": fmt.pts(gap),
             "subtext": f"{fmt.pct(bm)} vs {fmt.pct(am)} · {fmt.num(b_.get('up'), 0)}% up",
             "color_class": "neutral" if gap is None else ("success" if gap > 0 else "danger"),
@@ -343,7 +345,7 @@ def _episode_log(eps: list, horizons: list) -> pd.DataFrame:
     split = {"Development": "Before", "Holdout": "Holdout", "Across": "Across"}
     out = []
     for e in eps:
-        row = {"Start": _day(e["start"]), "End": _day(e["end"]), "Sessions": e["days"], "Weight %": e["weight"],
+        row = {"Start": f'{pd.Timestamp(e["start"]):%Y-%m-%d}', "End": f'{pd.Timestamp(e["end"]):%Y-%m-%d}', "Sessions": e["days"], "Weight %": e["weight"],
                "Mood at entry": fmt.num(e["mood_entry"], 1, signed=True),
                "Furthest": fmt.num(e["mood_extreme"], 1, signed=True),
                "NIFTY across": fmt.pct(e["nifty_change"], 1)}
@@ -461,7 +463,7 @@ def _history_chart(mood_df: pd.DataFrame, r: dict) -> go.Figure:
                            text=f"holdout from {_day(r['holdout_start'])}", showarrow=False,
                            font=dict(size=12, family="JetBrains Mono, monospace", color=tick))
 
-    fig.update_layout(**chart_layout(height=470, show_legend=False))
+    fig.update_layout(**chart_layout(height=480, show_legend=False, margin=dict(PLOTLY_MARGIN, t=30)))
     fig.update_layout(barmode="overlay", hovermode="x", bargap=0)
     style_axes(fig, y_title="NIFTY 50", row=1, col=1)
     # Named ticks on the log scale: Plotly's own put every thousand from 5,000 to 10,000 on it, five labels

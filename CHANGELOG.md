@@ -26,6 +26,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - Five cards stand as three and two on a tablet, instead of five narrow ones.
 - On a phone the window control stays on one line, and a bar's label is never shrunk.
 - A device set to "increase contrast" is now given it.
+- On Paper, "Choose options" in an empty list of predictors was near-white on white; it is in ink.
+- **On a phone, figures stand two to a row**, the first across both when the number is odd. They were one under another.
+- The rail's model menu shows whole names with their counts ("Valuation & Volatility · 5"), not "Valuation & Volati…".
+- "Holdout from 11 Nov 2021" on Band History was cut in half by the chart's top edge.
+- A table longer than its panel ends half-way down a row, so it is plain there is more; it ended on a whole one. Past
+  Episodes shows its last column on a desk.
+- Dates in sentences and on cards read 24 Dec 2026, and those in tables 2026-12-24; both forms were mixed.
+- The chart's strip names its window on the first run too, and Eligibility Rules no longer says "NIFTY 50 · 1Y".
+- Counts of columns and windows are plain ink. Green says a gain or a passed test, which they are not.
+- The mood chart's zero line stops at the last day; it ran on through the index's label at the right.
+- A screen reader hears the tape once, not twice.
 
 ## [v2.19.2] — 2026-12-26 — *The model you left it on*
 ### Changed

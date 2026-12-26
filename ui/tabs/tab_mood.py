@@ -364,6 +364,10 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
     # axis as well and the NIFTY trace leaves the pane entirely.
     style_axes(fig, y_title="Mood", y_range=[mood_hi, mood_lo],
                row=1, col=1, secondary_y=False)
+    # The zero line stops at the last day: run to the edge, it struck out the index's label standing there.
+    fig.update_yaxes(zeroline=False, row=1, col=1, secondary_y=False)
+    fig.add_shape(type="line", x0=df["DATE"].iloc[0], x1=df["DATE"].iloc[-1], y0=0, y1=0, layer="below",
+                  line=dict(color=grid_rgba(0.2), width=1), row=1, col=1, secondary_y=False)
     # Same axis grammar as the mood axis beside it, untitled because the legend
     # says which series reads on the right, and differing only in what must: no grid, no
     # zero line, no spike. See style_secondary_axis for why an unstyled second

@@ -609,7 +609,7 @@ def render_nav_brand(title: str = "ARTHAGATI", tagline: str = "अर्थग�
         f'<div class="nav-brand">'
         f'<div class="mark">{html_mod.escape(head)}'
         f'<span class="accent-ink">{html_mod.escape(tail)}</span></div>'
-        f'<div class="tagline">{html_mod.escape(tagline)}</div>'
+        f'<div class="tagline">{" ".join(f"<span>{html_mod.escape(t)}</span>" for t in tagline.replace(" · ", " ·|").split("|"))}</div>'
         f'</div>',
         unsafe_allow_html=True,
     )
@@ -862,7 +862,7 @@ def render_ticker(frame, instruments: tuple[str, ...] = TICKER_INSTRUMENTS,
     duration = max(40.0, len(items) * float(seconds_per_item))
     st.markdown(
         f'<div class="ticker" role="marquee" aria-label="Live series tape">'
-        f'<div class="tt-track" style="--tt-duration:{duration:.0f}s">{run}{run}</div>'
+        f'<div class="tt-track" style="--tt-duration:{duration:.0f}s">{run}<span class="tt-copy" aria-hidden="true">{run}</span></div>'
         f'<details class="tt-hold"><summary aria-label="Pause the tape" title="Pause the tape"></summary></details>'
         f'</div>',
         unsafe_allow_html=True,
@@ -1335,7 +1335,9 @@ def render_data_table(
     # unaccounted for, and the two failure modes are not symmetric: two pixels
     # of slack is invisible, two pixels short cuts a row of data in half.
     content_h = _TOP_PAD + header_h + n_rows * row_h + 2
-    iframe_h = min(content_h, max_height)
+    # A longer table stops half-way down a row, so it is plain there are more.
+    iframe_h = content_h if content_h <= max_height else int(header_h + (max(1, round((max_height - header_h) / row_h)) - 0.5) * row_h)
+    _pad_x = "0.5rem" if len(cols) + bool(show_index) > 10 else "0.75rem"     # many columns: a desk shows them all
 
     # The iframe cannot see the app's stylesheet, so the design tokens it needs
     # are restated here as literals (see _TABLE_TOKENS_*). Values below mirror
@@ -1372,7 +1374,7 @@ def render_data_table(
         background:{t['header_a']};
         color:{t['ink_tertiary']}; font-size:0.75rem; font-weight:600;
         text-transform:uppercase; letter-spacing:0.06em;
-        padding:{_HPAD_Y}px 0.75rem; line-height:{_HLINE_H}px;
+        padding:{_HPAD_Y}px {_pad_x}; line-height:{_HLINE_H}px;
         border-bottom:{_RULE}px solid {t['border']}; text-align:left; white-space:nowrap; }}
     thead th.num {{ text-align:right; }}
     /* Row separation is a hairline OR a tint, never both — the two together
@@ -1380,12 +1382,12 @@ def render_data_table(
     tbody tr {{ border-bottom:{_RULE}px solid {t['border_subtle']};
                 transition:background 120ms cubic-bezier(0.2,0,0,1); }}
     tbody tr:hover {{ background:{t['accent_hover']}; }}
-    tbody td {{ padding:{_PAD_Y}px 0.75rem; color:{t['ink_primary']}; font-size:0.875rem;
+    tbody td {{ padding:{_PAD_Y}px {_pad_x}; color:{t['ink_primary']}; font-size:0.875rem;
                 line-height:{_LINE_H}px; vertical-align:middle; white-space:nowrap; }}
     tbody td.num {{ text-align:right; }}
     tbody td.lbl {{ font-weight:600; color:{t['ink_primary']}; }}
     tbody td.txt {{ color:{t['ink_tertiary']}; }}
-    .tt-bar {{ display:inline-block; width:64px; height:4px; margin-right:10px; vertical-align:middle;
+    .tt-bar {{ display:inline-block; width:48px; height:4px; margin-right:10px; vertical-align:middle;
                background:{t['border']}; border-radius:2px; overflow:hidden; }}
     .tt-bar > span {{ display:block; height:100%; background:{t['accent']}; border-radius:2px; }}
     .tt-bar-num {{ display:inline-block; min-width:2.6em; text-align:right; }}

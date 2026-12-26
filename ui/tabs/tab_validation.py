@@ -140,7 +140,7 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, random_markets) -> None:
     )
     render_kpi_strip([
         {"label": "Holdout rho", "value": fmt.rho(r["holdout_rho"]),
-         "subtext": f"{r['n_holdout']:,} rows from {r['holdout_start']}",
+         "subtext": f"{r['n_holdout']:,} rows from {fmt.when(pd.Timestamp(r['holdout_start']))}",
          "color_class": "neutral" if r["holdout_rho"] > 0 else "danger", "icon": "target"},
         {"label": "Significance", "value": f"p {fmt.pvalue(r['p_value'])}",
          "subtext": f"{r['n_markets']:,} random markets average {fmt.rho(r['chance_rho'])}",
@@ -155,7 +155,7 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, random_markets) -> None:
          "subtext": f"before the holdout · p {fmt.pvalue(r['dev_p'])}", "color_class": "neutral", "icon": "chart"},
         {"label": "Indep. windows", "value": fmt.num(r["independent_windows"], 1),
          "subtext": f"gate at {val.MIN_INDEPENDENT_WINDOWS:.0f}",
-         "color_class": "success" if enough else "warning", "icon": "layers"},
+         "color_class": "neutral" if enough else "warning", "icon": "layers"},
         {"label": "Verdict", "value": r["verdict"],
          "subtext": "chance, then PE alone",
          "color_class": _verdict_tone(r["verdict"]), "icon": "check-circle"},
@@ -200,7 +200,7 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, random_markets) -> None:
             text=[fmt.rho(vals[h], 2) for h in hs], textposition="outside",
             # The label may draw past the plot, and the axis keeps headroom so it never has to.
             cliponaxis=False,
-            hovertemplate=name + " · %{x}  rho %{y:.3f}<extra></extra>"))
+            hovertemplate=name + " · %{x}<br>Rho: %{y:.3f}<extra></extra>"))
     fig.add_hline(y=0, line_color=grid_rgba(0.11), line_width=1)
     # A label keeps its 12px or is not drawn: on a phone Plotly shrank these past reading. The hover has each value.
     fig.update_layout(uniformtext=dict(minsize=12, mode="hide"))
@@ -214,7 +214,7 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, random_markets) -> None:
 
     render_chart_panel(
         fig, key="val-horizons",
-        context=f"From {r['holdout_start']} · verdict on {validated}",
+        context=f"From {fmt.when(pd.Timestamp(r['holdout_start']))} · verdict on {validated}",
         chip=(r["verdict"].upper(), _verdict_tone(r["verdict"])),
         footer="Asterisk: outside the verdict.",
     )

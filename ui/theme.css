@@ -135,11 +135,11 @@
 
     /* Tinted fills. Deliberately faint: a tint marks a region, a border
        delimits it, and the text on top must stay the brightest thing there. */
-    --accent-fill:  rgba(157, 189, 249, 0.10);
-    --long-fill:    rgba(92, 221, 187, 0.10);
-    --short-fill:   rgba(244, 163, 156, 0.10);
-    --caution-fill: rgba(240, 199, 102, 0.10);
-    --system-fill:  rgba(157, 189, 249, 0.10);
+    --accent-fill:  rgba(157, 189, 249, 0.07);
+    --long-fill:    rgba(92, 221, 187, 0.07);
+    --short-fill:   rgba(244, 163, 156, 0.07);
+    --caution-fill: rgba(240, 199, 102, 0.07);
+    --system-fill:  rgba(157, 189, 249, 0.07);
     --accent-edge:  rgba(157, 189, 249, 0.34);
     --long-edge:    rgba(92, 221, 187, 0.34);
     --short-edge:   rgba(244, 163, 156, 0.34);
@@ -310,6 +310,7 @@
     padding-left: var(--s6);
 }
 @media (hover: hover) { .ticker:hover .tt-track { animation-play-state: paused; } }
+.tt-copy { display: contents; }
 .ticker:has(> .tt-hold[open]) .tt-track { animation-play-state: paused; }
 .tt-hold { position: absolute; inset: 0 0 0 auto; z-index: 3; background: var(--surface-1); border-left: 1px solid var(--line); }
 .tt-hold summary {
@@ -839,7 +840,7 @@
     grid-row: 2; grid-column: 2;
     margin: 0;
     font-family: var(--sans); font-size: var(--fs-md);
-    line-height: 1.5; color: var(--ink-secondary); max-width: 58ch;   /* about 70 letters: a ch is a zero, wider than most */
+    line-height: 1.5; color: var(--ink-secondary); text-wrap: pretty; max-width: 58ch;   /* about 70 letters: a ch is a zero, wider than most */
 }
 /* The icon is grey whatever `accent` the page passes: green on "Crossover Log" claimed a gain. */
 
@@ -981,9 +982,14 @@
 @media (max-width: 1280px) {
     .kpi-grid { grid-template-columns: repeat(var(--kpi-cols-mid, 2), minmax(0, 1fr)); }
 }
+/* A phone: two to a row, and of an odd number the first takes the full width. */
 @media (max-width: 640px) {
-    .kpi-grid { grid-template-columns: minmax(0, 1fr); }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+    .kpi-grid:has(> :nth-child(odd):last-child) > :first-child { grid-column: 1 / -1; }
+    .kpi-grid .metric-card { padding: var(--s3); }
+    .kpi-grid .metric-card .value, .kpi-grid .metric-card h2 { font-size: var(--fs-lg); }
 }
+@media (max-width: 350px) { .kpi-grid { grid-template-columns: minmax(0, 1fr); } }
 /* Five have no divisor, so between a phone and a desk they stand as three and two, each row full. */
 @media (min-width: 641px) and (max-width: 1280px) {
     .kpi-grid:has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -2593,6 +2599,12 @@
     -webkit-text-fill-color: var(--ink) !important;
 }
 [data-baseweb="select"] svg { color: var(--ink-quaternary) !important; }
+/* An empty multiselect's "Choose options" is a bare div: it kept Streamlit's face and its near-white ink, 1.1:1 on Paper. */
+[data-testid="stMultiSelect"] [data-baseweb="select"] div:not(:has(*)):not([data-baseweb="tag"] *) {
+    color: var(--ink-tertiary) !important; font-family: var(--mono) !important; font-size: var(--fs-xs) !important;
+}
+/* A menu may be wider than its field: in the rail "Valuation & Volatility · 5" lost its end. */
+[data-testid="stSelectboxVirtualDropdown"] { min-width: min(17rem, 90vw); }
 [data-baseweb="tag"] {
     background: var(--surface-3) !important;
     color: var(--ink) !important;
@@ -2904,6 +2916,7 @@ input::placeholder, textarea::placeholder {
     letter-spacing: 0.04em; margin-top: 1px;
 }
 [data-testid="stSidebar"] .nav-brand .mark { line-height: 1.2; }
+[data-testid="stSidebar"] .nav-brand .tagline span { display: inline-block; }   /* a phrase keeps its words together */
 /* Page names in the rail were cut with an ellipsis on the 200px iPad rail
    ("Record Transac…", "Configurat…"). They wrap instead. */
 [data-testid="stSidebarNavLink"] { height: auto !important; }

@@ -73,4 +73,17 @@ def test_the_tape_has_a_pause(monkeypatch):
     monkeypatch.setattr(components.st, "markdown", lambda html, **_: said.append(html))
     components.render_ticker(pd.DataFrame({"NIFTY": [100.0, 101.0]}), ("NIFTY",))
     assert '<details class="tt-hold"><summary aria-label="Pause the tape"' in said[0]
+    assert said[0].count('aria-hidden="true"') == 1          # the second run is a copy: heard once
     assert ".ticker:has(> .tt-hold[open]) .tt-track { animation-play-state: paused; }" in CSS
+
+
+def test_a_long_table_ends_half_way_down_a_row(monkeypatch):
+    import pandas as pd
+    seen = []
+    monkeypatch.setattr(components, "_components_html", lambda html, height, **_: seen.append(height))
+    frame = pd.DataFrame({"Name": [f"n{i}" for i in range(40)], "Value": range(40)})
+    for cap in (260, 380, 560):
+        components.render_data_table(frame, max_height=cap, label_col="Name")
+        assert seen[-1] <= cap and (seen[-1] - 33) % 33 in (16, 17)      # 33: a header, and a row
+    components.render_data_table(frame.head(3), max_height=380, label_col="Name")
+    assert seen[-1] == 33 + 3 * 33 + 2

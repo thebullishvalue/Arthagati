@@ -228,12 +228,12 @@ STALE_DATA_DAYS = 4      # calendar-day age before the staleness banner fires
 PROFILE_MEASUREMENT_CONTEXT: dict = {
     "sheet":         "NIFTY · reference sheet",
     "rows":          5073,
-    "span":          "2006-06-08 → 2026-12-24",
-    "holdout":       "2021-11-11 onward (1268 rows)",
+    "span":          "08 Jun 2006 to 24 Dec 2026",
+    "holdout":       "from 11 Nov 2021 (1,268 rows)",
     "validated_on":  "+20D, +60D, +125D",
     "descriptive":   "+250D — outside the verdict",
     "baseline_rho":  0.6042,   # -PE alone, no engine, same days
-    "measured_date": "2026-12-24",
+    "measured_date": "24 Dec 2026",
     "markets":       1000,
 }
 

@@ -2131,6 +2131,7 @@ def main():
     keep_view("arthagati_profile", "predictor_profile", [*PREDICTOR_PROFILES, "custom"], DEFAULT_PROFILE)
     keep_columns("arthagati_columns", st.session_state.get("active_predictors"))
 
+    st.session_state.setdefault("tf_selected", "1Y")      # the first panel drawn names its window too
     st.session_state.setdefault("analysis_started", False)
     st.session_state.setdefault("active_predictors", None)
     st.session_state.setdefault("active_instrument", "NIFTY 50")

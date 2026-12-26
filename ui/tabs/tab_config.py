@@ -234,5 +234,5 @@ def render(*, available_predictors, resolve_profile, detect_profile, profile_app
             {"Rule": "Too few unique values",
              "Effect": "Excluded — a near-constant column carries no rank information"},
         ]),
-        key="cfg-rules", label_col="Rule", max_height=260,
+        key="cfg-rules", label_col="Rule", max_height=260, context="In the order they are applied",
     )
