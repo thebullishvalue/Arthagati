@@ -260,8 +260,6 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
     fig.add_trace(go.Scattergl(x=df["DATE"], y=df["Mood_Score"], mode="lines",
                                name="Mood Score", line=dict(color=accent, width=1.6)),
                   row=1, col=1, secondary_y=False)
-    fig.add_hline(y=0, line_color=grid_rgba(0.11), line_width=1, row=1, col=1,
-                  secondary_y=False)
 
     last = df.iloc[-1]
 

@@ -2000,8 +2000,8 @@ def _render_footer() -> None:
     ist_now = datetime.now(pytz.UTC).astimezone(pytz.timezone("Asia/Kolkata"))
     st.markdown(
         f'<div class="app-footer"><div class="content">'
-        f'\u00a9 {ist_now.year} <strong>{PRODUCT_NAME}</strong> &nbsp;\u00b7&nbsp; {COMPANY}'
-        f' &nbsp;\u00b7&nbsp; {VERSION} &nbsp;\u00b7&nbsp; '
+        f'\u00a9 {ist_now.year} <strong>{PRODUCT_NAME}</strong>&nbsp;&nbsp;\u00b7&nbsp; {COMPANY}'
+        f'&nbsp;&nbsp;\u00b7&nbsp; {VERSION}&nbsp;&nbsp;\u00b7&nbsp; '
         f'{ist_now.strftime("%Y-%m-%d %H:%M:%S IST")}'
         f'</div></div>',
         unsafe_allow_html=True,

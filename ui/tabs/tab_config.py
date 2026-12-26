@@ -53,7 +53,7 @@ def _preset_frame(available: list[str], resolve, current: str) -> pd.DataFrame:
             "By chance": float(m["chance_rho"]),
             "p": float(m["p_value"]),
             "vs −PE": float(m["holdout_rho"]) - float(base),
-            "Selected": "Yes" if key == current else "",
+            "Selected": "Yes" if key == current else "No",
         })
     return pd.DataFrame(rows)
 
