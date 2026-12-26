@@ -2927,7 +2927,7 @@ input::placeholder, textarea::placeholder {
     letter-spacing: 0.04em; margin-top: 1px;
 }
 [data-testid="stSidebar"] .nav-brand .mark { line-height: 1.2; }
-[data-testid="stSidebar"] .nav-brand .tagline span { display: inline-block; }   /* a phrase keeps its words together */
+[data-testid="stSidebar"] .nav-brand .tagline span { display: inline; }   /* it wraps at any word: whole phrases took a third line, and the name was cut */
 /* Page names in the rail were cut with an ellipsis on the 200px iPad rail
    ("Record Transac…", "Configurat…"). They wrap instead. */
 [data-testid="stSidebarNavLink"] { height: auto !important; }
@@ -3247,7 +3247,7 @@ html body [data-testid="stSidebar"] :is([data-testid="stBaseButton-primary"], [d
 
 /* ── Text entry writes in the page's ink ─────────────────────────────────────
    Streamlit's base theme is the dark one, and its inputs carry that theme's
-   text colour (#E6EAF1) into the parts our rules never named: the caret, and
+   text colour (#E1E7F0) into the parts our rules never named: the caret, and
    the characters typed into a select to filter it. On Paper's white fields both
    measured 1.2:1, so the blinking line all but vanished in every text, number
    and date field, and a search typed into "Select transaction" was near-white.
@@ -3596,13 +3596,13 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
     border-left-width: 1px !important; border-left-color: var(--line) !important;
 }
 .hero-limit { border: 1px solid var(--line) !important; border-radius: var(--r-md, 6px); }
-.notice.warning, .warning-box, .hero-limit { background: color-mix(in srgb, var(--caution) 8%, var(--surface-1)); }
-.notice.info    { background: color-mix(in srgb, var(--system) 8%, var(--surface-1)); }
-.notice.danger, .notice.error { background: color-mix(in srgb, var(--short) 8%, var(--surface-1)); }
+.notice.warning, .warning-box, .hero-limit { background: color-mix(in srgb, var(--caution) 7%, var(--surface-1)); }
+.notice.info    { background: color-mix(in srgb, var(--system) 7%, var(--surface-1)); }
+.notice.danger, .notice.error { background: color-mix(in srgb, var(--short) 7%, var(--surface-1)); }
 .notice.danger .n-title, .notice.error .n-title { color: var(--short); }
-.notice.success { background: color-mix(in srgb, var(--long) 8%, var(--surface-1)); }
+.notice.success { background: color-mix(in srgb, var(--long) 7%, var(--surface-1)); }
 .notice.success .n-title { color: var(--long); }
-[data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) { background: color-mix(in srgb, var(--system) 8%, var(--surface-1)) !important; }
+[data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) { background: color-mix(in srgb, var(--system) 7%, var(--surface-1)) !important; }
 [data-testid="stSidebar"] .notice { grid-template-columns: 1fr; gap: var(--s1); }
 
 /* ── A row of figures fills its row ───────────────────────────────────────────────
@@ -3689,11 +3689,11 @@ html, body { -webkit-text-size-adjust: 100% !important; text-size-adjust: 100% !
 :root { --accent-solid: #2C52A8; --accent-ink: var(--accent); }   /* Paper sets its own, in ui/theme.py */
 /* A chip stands on a panel's own ground: on a header band its tint let the grey through, and "Oversold" read at 4.2:1.
    Words in the accent on the accent's tint take a lighter accent in Slate, for the same reason. */
-.chip-accent, .intel-method-pill { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 8%, var(--surface-1)); }
-.chip-success { background: color-mix(in srgb, var(--long) 8%, var(--surface-1)); }
-.chip-danger  { background: color-mix(in srgb, var(--short) 8%, var(--surface-1)); }
-.chip-warning { background: color-mix(in srgb, var(--caution) 8%, var(--surface-1)); }
-.chip-info    { background: color-mix(in srgb, var(--system) 8%, var(--surface-1)); }
+.chip-accent, .intel-method-pill { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 7%, var(--surface-1)); }
+.chip-success { background: color-mix(in srgb, var(--long) 7%, var(--surface-1)); }
+.chip-danger  { background: color-mix(in srgb, var(--short) 7%, var(--surface-1)); }
+.chip-warning { background: color-mix(in srgb, var(--caution) 7%, var(--surface-1)); }
+.chip-info    { background: color-mix(in srgb, var(--system) 7%, var(--surface-1)); }
 /* A name from the code, such as a setting, is in the data face, not Streamlit's own. */
 [data-testid="stAppViewContainer"] :is(code, pre) { font-family: var(--mono) !important; }
 /* White cannot be read on the light Slate accent; the button is the same blue, deep enough for it (7:1). */

@@ -50,6 +50,7 @@ function CHECK() {
   const visible = (el, win) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const cs = win.getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false; if (e.hasAttribute && e.hasAttribute('hidden')) return false; } return true; };
   const inScroller = (el, stop) => { const w = el.ownerDocument.defaultView; for (let s = el.parentElement; s && s !== stop; s = s.parentElement) { if (/(auto|scroll)/.test(w.getComputedStyle(s).overflowX)) return true; } return false; };
   const RXM = /(^|[\s(\[:=·,|>\/])-[\d₹$]/;
+  const accent = (() => { const x = document.createElement('i'); x.style.color = 'var(--accent)'; document.body.append(x); const c = rgb(getComputedStyle(x).color); x.remove(); return `${c.r},${c.g},${c.b}`; })();   // the blue itself is dark on Paper
   const paper = (() => { const c = effBg(document.querySelector('[data-testid="stMain"]') || document.body, window); return lum(c) > 0.5; })();
   const main = document.querySelector('[data-testid="stMain"]');
   const sb = document.querySelector('[data-testid="stSidebar"]'); const sbOpen = sb && sb.getAttribute('aria-expanded') === 'true';
@@ -96,7 +97,7 @@ function CHECK() {
   if (paper) for (const el of main.querySelectorAll('div, input, textarea, button, section, ul, li, span, label')) {
     const c = rgb(getComputedStyle(el).backgroundColor); if (!c || c.a < 0.5) continue;
     const r = el.getBoundingClientRect(); if (r.width * r.height < 300 || !visible(el, window)) continue;
-    if (lum(c) < 0.08) push('dark-surface-on-paper', el, el.innerText || el.value, { bg: `${c.r},${c.g},${c.b}` });
+    if (lum(c) < 0.08 && `${c.r},${c.g},${c.b}` !== accent) push('dark-surface-on-paper', el, el.innerText || el.value, { bg: `${c.r},${c.g},${c.b}` });
   }
   // panel headers
   for (const hd of main.querySelectorAll('.panel-hdr')) {
@@ -174,7 +175,7 @@ function CHECK() {
     if (!hd) { if (clear) push('header-out-of-order', cb, 'one wrapping line, no bands'); continue; }
     const H = hd.getBoundingClientRect(), st = hd.querySelector('.cb-status .chip'), nm = hd.querySelector('.sym');
     if (st && nm) { const q = st.getBoundingClientRect(), beside = q.top < box(nm).bottom; if (beside ? H.right - q.right > 24 : q.left - H.left > 24) push('header-out-of-order', st, st.innerText, { why: 'status not in its corner' }); }
-    const rows = {}; for (const c of cb.querySelectorAll('.cb-facts > .cb-meta')) { const q = c.getBoundingClientRect(); rows[Math.round(q.top)] = Math.max(rows[Math.round(q.top)] || 0, q.right); }
+    const rows = {}; for (const c of cb.querySelectorAll('.cb-facts > .cb-meta')) { if (!shown(c)) continue; const q = c.getBoundingClientRect(); rows[Math.round(q.top)] = Math.max(rows[Math.round(q.top)] || 0, q.right); }
     for (const x of Object.values(rows)) if (B.right - x > 8) push('header-out-of-order', cb, '', { why: 'a row of facts not filled', blank: Math.round(B.right - x) });
   }
   for (const hd of main.querySelectorAll('.panel-hdr')) {        // a status under the words stands at the left, never adrift at the right
@@ -195,7 +196,8 @@ function CHECK() {
   }
   if (was && was !== document.body && was.focus) was.focus({ preventScroll: true });
   if (sbOpen) { const ln = [];                                   // two hairlines a pixel or two apart are one line drawn twice
-    for (const el of sb.querySelectorAll('*')) { const cs = getComputedStyle(el), q = el.getBoundingClientRect(); if (q.width < 100 || !visible(el, window)) continue;
+    const unseen = (el, q) => { for (let a = el.parentElement; a && a !== sb; a = a.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(a).overflowY)) { const f = a.getBoundingClientRect(); if (f.height < 400 && (q.top >= f.bottom || q.bottom <= f.top)) return true; } return false; };   // scrolled away inside its own box
+    for (const el of sb.querySelectorAll('*')) { const cs = getComputedStyle(el), q = el.getBoundingClientRect(); if (q.width < 100 || !visible(el, window) || unseen(el, q)) continue;
       for (const [k, y] of [['Top', q.top], ['Bottom', q.bottom]]) { const c = rgb(cs[`border${k}Color`]); if (parseFloat(cs[`border${k}Width`]) > 0 && cs[`border${k}Style`] !== 'none' && c && c.a > 0.03) ln.push({ el, y, l: q.left, r: q.right, k }); } }
     for (let i = 0; i < ln.length; i++) for (let j = i + 1; j < ln.length; j++) { const a = ln[i], b = ln[j]; if (a.el !== b.el && a.k !== b.k && Math.abs(a.y - b.y) <= 3 && Math.min(a.r, b.r) - Math.max(a.l, b.l) > 100) push('two-lines', b.el, '', { with: tag(a.el), y: Math.round(a.y) }); } }
   for (const el of document.querySelectorAll('[data-testid="stMain"] input[placeholder], [data-testid="stMain"] textarea[placeholder]')) { if (!el.placeholder || el.value || !shown(el)) continue;

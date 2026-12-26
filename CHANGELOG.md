@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 - **A chart title that ran off a small phone fits.** On Analogs, "Before the holdout · to 11 Nov 2021" was cut at 320px. It
   reads "Before · to 11 Nov 2021", over "Holdout · from 11 Nov 2021".
 - **The family skill** has these rules, and a check for each fault found by eye.
+- Message boxes and chips have a tint of 7%, not 8%: text on an amber one in Slate measured 6.95:1, a hair under the mark.
 - **Explanations keep to about 70 letters a line.**
 - WaveTrend's WT1 line is violet, so it is not mistaken for the Mood Score.
 

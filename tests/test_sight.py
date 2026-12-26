@@ -50,7 +50,7 @@ def test_a_card_stands_off_the_canvas(t):
     (theme._PALETTE_RGB, components._TABLE_TOKENS_DARK, SLATE),
     (theme._PALETTE_LIGHT, components._TABLE_TOKENS_LIGHT, PAPER)])
 def test_charts_and_tables_use_the_pages_colours(palette, table, t):
-    drawn = {k: "#%02X%02X%02X" % v for k, v in palette.items()}
+    drawn = {k: "#" + "".join(f"{c:02X}" for c in v) for k, v in palette.items()}
     for chart, token in (("emerald", "long"), ("rose", "short"), ("accent", "accent"), ("amber", "caution"),
                          ("violet", "violet"), ("slate", "ink-tertiary")):
         assert drawn[chart] == t[token].upper()
@@ -62,7 +62,7 @@ def test_charts_and_tables_use_the_pages_colours(palette, table, t):
 def test_nothing_is_set_under_twelve_pixels():
     sizes = {k: float(v) * 16 for k, v in re.findall(r"--(fs-[a-z0-9]+):\s*([\d.]+)rem", CSS)}
     assert min(sizes.values()) >= 12
-    for f in [*ROOT.glob("ui/*.py"), *ROOT.glob("ui/tabs/*.py")]:
+    for f in [*ROOT.glob("ui/*.py"), *ROOT.glob("ui/tabs/*.py"), *ROOT.glob("ui/pages/*.py"), *ROOT.glob("*.py")]:
         small = re.findall(r"font=dict\([^)]*size=(\d+)|_FONT = dict\(size=(\d+)", f.read_text(encoding="utf-8"))
         assert all(int(a or b) >= 12 for a, b in small), f.name
 
@@ -103,10 +103,12 @@ def test_the_header_is_two_bands_with_a_place_for_each_part(monkeypatch):
 
 
 def test_a_panel_head_keeps_its_status_in_the_corner():
-    assert "margin-left: auto" not in CSS.split('[class*="st-key-panelrow-"] { flex-wrap: wrap')[1].split("The rail's tagline")[0]
+    row = CSS.split('[class*="st-key-panelrow-"] { flex-wrap: wrap')[1].split("The rail's tagline")[0]
+    assert "margin-left: auto" not in row
     assert '[class*="st-key-panelrow-"] [data-testid="stButtonGroup"] { width: fit-content; }' not in CSS
 
 
 def test_a_list_shows_its_focus_once():
-    assert not re.search(r'\n\[data-testid="stSidebarNav"\] \{[^}]*border-top', CSS)      # the brand's line is the only one
+    # the brand's line is the only one
+    assert not re.search(r'\n\[data-testid="stSidebarNav"\] \{[^}]*border-top', CSS)
     assert '[data-baseweb="select"] input:is(:focus, :focus-visible) { outline: none !important; }' in CSS

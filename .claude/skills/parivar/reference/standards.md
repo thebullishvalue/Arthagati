@@ -335,7 +335,7 @@ are everybody's, and `sweep.js` fails on them like on the rest. What is left is 
 
 | Rule | Has it | Still to do |
 |---|---|---|
-| Clear Sight (§18): colours, type, header, panel heads, tape | Arthagati 2.20.0 | the other eleven, whole, one release each. Nivesa's and the Terminal's headers are their own code: fit them by hand. `sweep.js` says `look-not-carried` |
+| Clear Sight (§18): colours, type, header, panel heads, tape | Everybody but Samhita (from 27 Dec 2026; each has `tests/test_sight.py`) | Samhita, whole, when the owner says it is free. `sweep.js` says `look-not-carried` |
 | Amounts and page-level pickers survive a refresh | nobody | Pragyam's capital and positions; a stock or sector picked on a page |
 | Forms as panels (`form_panel`, `form_foot`, `say_here`) | Nivesa; the styles are in every member | nobody else has an `st.form` today: take the code from Nivesa with the first one |
 | Tick tables | Nivesa (its own section, above the FIDELITY block) | when a second member has a list to act on, move the section into the block |
@@ -426,6 +426,17 @@ fell wherever the room ran out, its divider with it.
 - **Focus is shown once.** A field's box takes the accent border; what is inside it draws nothing. The hidden typing field in
   a multiple-choice list drew a small blue pill beside the values, and a slider's handle had a halo inside its ring.
 - **Two hairlines are never 1px apart.** The band above owns the line; what follows draws none (the rail's brand and its page list).
+
+**What the carry to ten apps taught**
+- **Two chart lines became the same blue**: the palette's "cyan" and the accent are one colour now. A chart that drew both
+  gives one of them violet, slate or the ink. Look for it in every chart with more than one line.
+- **Words on a coloured tile or cell** were white or ink on a hue that is now light or dark the other way. A heatmap's scale
+  is a tint of the hue on the card (`text_scale`: at most .30 in Slate, .45 in Paper; an HTML table's cell 5 to 25%) with ink
+  on it. A solid tile's words are the card's colour.
+- **Tints of 0.07, never 0.08**: body text on an amber box measured 6.95:1 in Slate.
+- **The rail's tagline wraps at any word.** Kept whole, its phrases took three lines and the 64px band cut the name.
+- A table's frame is as tall as its iframe (`{iframe_h}`), not as its limit, or the half row at the foot is cut away.
+- A toolbar gives up words before it gives up its line (the Terminal's Settings keeps its icon on an upright tablet).
 
 **Movement and touch**
 - The tape can be stopped, by touch, mouse and keyboard (a `<details>` button, no script). Its second copy is
