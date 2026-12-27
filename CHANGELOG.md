@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.20.4] — 2026-12-27
+### Fixed
+- **Turning an iPad in Chrome.** The page could keep the width and height of the way it was held, with the rest of the
+  screen blank, above all when the tab was in the background at the turn. The page now follows the window's own size.
+- An address ending in `?turncheck` shows a small box with the sizes the device reports, for checking this on a real one.
+
 ## [v2.20.3] — 2026-12-27
 ### Fixed
 - **₹, ▲ ▼, ≈, → and the name in Devanagari look the same on every device**, on the page and in tables. Neither face's usual files have them, so each device drew its own.

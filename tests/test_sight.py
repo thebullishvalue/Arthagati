@@ -189,3 +189,10 @@ def test_every_weight_is_loaded_and_every_sign_has_a_face():
     assert "U+20B9" in signs and ("%E2%96%B2" in signs or "U+25B2" in signs) and "Devanagari" in signs
     assert components._TABLE_SIGNS == signs
     assert "{_TABLE_SIGNS}" in (ROOT / "ui" / "components.py").read_text(encoding="utf-8")
+
+
+def test_the_turn_guard_compares_the_page_with_the_window():
+    """It goes by the window's own size, which Chrome on an iPad gets right after a turn, and can sit in a quoted string."""
+    js = theme._TURN_GUARD_JS
+    assert "outerWidth" in js and "visibilitychange" in js and "innerWidth" not in js
+    assert not set('"\\\n') & set(js)
