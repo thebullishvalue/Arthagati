@@ -213,6 +213,18 @@ turns up in a market nobody can predict. A shift breaks the tie between the scor
 copies scored about zero and the free part was counted as skill. On the reference sheet random markets average
 +0.311 where shifted copies averaged none, and p went from 0.005 to 0.12.
 
+**Measured ahead, not on the page** (`chance.py`, since v2.23.0). Running the engine on 1,000 markets takes a
+processor from ten seconds to a few minutes, by profile, and a shared host slows an app down for that. The
+results depend little on the day, so each profile's are measured once and shipped in `chance.npz`: a few
+statistics per random market, none of the sheet's figures. The score itself is still tested on today's sheet.
+A custom set of columns has no shipped results: its verdict reads *Not Tested* until you press **Measure chance
+for this set**. The same happens to the profiles once the sheet is about a year (250 rows) longer than the one
+measured, or starts on another date. To measure again, after that or after changing the engine or a profile:
+
+```
+python tools/measure_chance.py sheet.csv
+```
+
 Limits: breadth and VIX move with the real market, not the random one, so the null for sets that lean on them
 is approximate. Earnings do not react to the simulated price.
 
@@ -226,6 +238,7 @@ holdout, so read it as "the earlier rows", not as a clean second test.
 | **Edge Not Above PE** | Beats chance; ahead of `−PE`, but by no more than luck could give |
 | **Edge Below PE** | Beats chance; `−PE` alone does better |
 | **Not Established** | The right way round, but p above 0.05: random markets do as well too often to call it an edge. Not the same as disproved |
+| **Not Tested** | The right way round, but chance has not been measured for this set of columns |
 | **No Edge** | Rho under 0.10, or the wrong way round |
 | **Insufficient Data** | No horizon has ten independent windows |
 

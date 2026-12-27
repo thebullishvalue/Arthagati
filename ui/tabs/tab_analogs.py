@@ -42,6 +42,8 @@ from ui.components import (
     render_empty_state,
     render_interpretation_card,
     render_kpi_strip,
+    chance_id,
+    render_chance_request,
     render_note,
     render_section_header,
     render_table_panel,
@@ -61,13 +63,14 @@ _TONE = {"Bearish": "danger", "Neutral": "neutral", "Bullish": "success"}
 
 def _verdict_tone(v: str) -> str:
     return {prec.VERDICT_HELD: "success", prec.VERDICT_UNPROVEN: "warning", prec.VERDICT_NOT_HELD: "danger",
+            prec.VERDICT_UNTESTED: "warning",
             prec.VERDICT_INSUFFICIENT: "warning"}.get(v, "neutral")
 
 
 @st.cache_data(max_entries=3, show_spinner=False)
-def _run_precedent(mood_df: pd.DataFrame, _markets) -> dict:
-    # The markets follow from the frame, which is hashed, so they are not hashed again.
-    return prec.build(mood_df, _markets()).to_dict()
+def _run_precedent(mood_df: pd.DataFrame, _chance, chance_id: tuple) -> dict:
+    # chance_id stands for _chance in the cache's key.
+    return prec.build(mood_df, _chance).to_dict()
 
 
 def _row(r: dict, split: str, band: str, h: int) -> dict:
@@ -154,7 +157,8 @@ def _render_trust(r: dict) -> None:
     thin = min(nb, nu) < prec.MIN_EPISODES
     render_kpi_strip([
         {"label": "Verdict", "value": verdict,
-         "subtext": f"tested on {tested}" if tested else "no horizon the holdout can test",
+         "subtext": (f"on {tested}, chance not measured" if verdict == prec.VERDICT_UNTESTED else f"tested on {tested}")
+                    if tested else "no horizon the holdout can test",
          "color_class": _verdict_tone(verdict), "icon": "check-circle",
          "tooltip": f"Held: Bullish ahead of Bearish before the holdout and on it at every tested horizon, at p ≤ "
                     f"{val.GATE_MAX_P_VALUE:g}. A horizon is tested where the {r['n_holdout']:,}-row holdout holds "
@@ -165,7 +169,8 @@ def _render_trust(r: dict) -> None:
          "icon": "bar-chart", "tooltip": f"Mean forward return, Bullish days minus Bearish days. {per_h}."
                                     + (f" Random markets average {fmt.pts(chance)} at +{ref}D." if chance is not None else "")},
         {"label": "Significance", "value": f"p {fmt.pvalue(p)}",
-         "subtext": f"one-sided · {r['n_markets']} random markets",
+         "subtext": (f"one-sided · {r['n_markets']} random markets" if r["n_markets"] else
+                     "not enough data" if verdict == prec.VERDICT_INSUFFICIENT else "chance not measured for this set"),
          "color_class": "neutral" if not np.isfinite(p) else ("success" if p <= val.GATE_MAX_P_VALUE else "warning"),
          "icon": "shield",
          "tooltip": "One-sided: the labels claim Bullish ahead of Bearish, so only a spread in that direction "
@@ -193,6 +198,13 @@ def _render_trust(r: dict) -> None:
             + (f": {fmt.pts(chance)} at +{ref}D on average, against {fmt.pts(s_h)} here" if chance is not None else "")
             + f". {p:.1%} of random markets did as well as this one; a tested order needs "
               f"{val.GATE_MAX_P_VALUE:.0%} or fewer. Read what follows as history, not as a tested ranking.",
+            color="warning")
+    elif verdict == prec.VERDICT_UNTESTED:
+        render_interpretation_card(
+            "The order points the right way, not tested against chance",
+            "Bullish days led Bearish ones before the holdout and on it. A score built on PE shows some of that in any "
+            "market, and how much has not been measured for this set of columns. Read what follows as history, not as a "
+            "tested ranking.",
             color="warning")
     elif verdict == prec.VERDICT_NOT_HELD:
         render_interpretation_card(
@@ -543,21 +555,21 @@ def _render_detail(mood_df: pd.DataFrame, r: dict) -> None:
         f"{_day(r['holdout_start'])}. The verdict is computed on <strong>{validated}</strong>, the horizons a "
         f"{r['n_holdout']:,}-row holdout can support"
         + (f"; <strong>{descriptive}</strong> is shown but not tested" if descriptive else "")
-        + f". The test is one-sided, against the engine's own bands in {r['n_markets']} markets drawn from NIFTY's "
-          f"daily returns, which nothing predicts. Very Bullish (≥ +{MOOD_BAND_OUTER}) and Very Bearish (≤ −{MOOD_BAND_OUTER}) days "
+        + (f". The test is one-sided, against the engine's own bands in {r['n_markets']} markets drawn from NIFTY's "
+           "daily returns, which nothing predicts" if r["n_markets"] else "")
+        + f". Very Bullish (≥ +{MOOD_BAND_OUTER}) and Very Bearish (≤ −{MOOD_BAND_OUTER}) days "
           "count with their side: the outer bands hold too few episodes to measure on their own. A stretch of "
           f"under {prec.MIN_EPISODE_DAYS} sessions is a crossing of the band edge, not an episode.")
 
 
-def render(mood_df: pd.DataFrame, random_markets) -> None:
+def render(mood_df: pd.DataFrame, chance, on_ask) -> None:
     if mood_df is None or mood_df.empty or not {"Mood_Score", "NIFTY", "DATE"} <= set(mood_df.columns):
         render_empty_state(
             "No engine output to read",
             "The bands are read off the engine's own frame, so there is nothing to sort until a run completes.",
             eyebrow="No precedent")
         return
-    with st.spinner("Running the engine on markets nothing predicts, to see what chance scores. Once per data load; a large profile takes a minute or two…"):
-        r = _run_precedent(mood_df, random_markets)
+    r = _run_precedent(mood_df, chance, chance_id(chance))
     if not r["today"]:
         render_empty_state(
             "Not enough history to sort",
@@ -566,6 +578,8 @@ def render(mood_df: pd.DataFrame, random_markets) -> None:
             eyebrow="No precedent")
         return
     _render_trust(r)
+    if chance is None and r["verdict"] != prec.VERDICT_INSUFFICIENT:
+        render_chance_request(on_ask, key="an-chance")
     _render_anchor(r)
     _render_state(r)
     _render_events(r)

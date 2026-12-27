@@ -55,7 +55,6 @@ import pandas as pd
 from scipy.stats import spearmanr
 
 import random_market
-from random_market import RandomMarkets
 
 # Horizons reported. The verdict rests on VERDICT_HORIZONS alone, and on those of
 # them the holdout is long enough for. The set is fixed: it used to be whichever
@@ -82,6 +81,7 @@ VERDICT_UNCOMPARED   = "Edge, No Baseline"       # beats chance; no PE to compar
 VERDICT_UNPROVEN     = "Not Established"         # the right way round, but random markets do it too
 VERDICT_NO_EDGE      = "No Edge"                 # too small to matter, or the wrong way round
 VERDICT_INSUFFICIENT = "Insufficient Data"
+VERDICT_UNTESTED     = "Not Tested"              # chance has not been measured for this set of columns
 EDGE_VERDICTS = (VERDICT_ABOVE, VERDICT_LEVEL, VERDICT_BELOW, VERDICT_UNCOMPARED)
 
 GATE_MAX_P_VALUE: float = 0.05
@@ -211,7 +211,7 @@ def block_margins(signal: np.ndarray, baseline: np.ndarray, nifty: np.ndarray, w
 
 def validate(
     mood_df: pd.DataFrame,
-    markets: RandomMarkets,
+    chance,
     horizons: Iterable[int] = DEFAULT_HORIZONS,
     holdout_fraction: float = HOLDOUT_FRACTION,
     baseline: np.ndarray | None = None,
@@ -222,9 +222,10 @@ def validate(
     "cheap is good" with no engine at all. The engine has to beat that to
     justify itself.
 
-    ``markets`` is the same engine, on the same predictors, run on markets
-    nothing predicts. Every p-value here is one-sided and read off them: the
-    claim is that a HIGH score precedes better returns.
+    ``chance`` (chance.Chance) is the same engine, on the same predictors, run
+    on markets nothing predicts. Every p-value here is one-sided and read off
+    it: the claim is that a HIGH score precedes better returns. Without it no
+    p-value is given and nothing is called an edge.
     """
     horizons = [int(h) for h in horizons]
     n = len(mood_df)
@@ -257,27 +258,26 @@ def validate(
         base_rho, _ = score_window(b, nifty, hold, scored_on)
         _, base_per_h = score_window(b, nifty, hold, horizons)
 
-    warm = (mood_df["Is_Warmup"].to_numpy(dtype=bool) if "Is_Warmup" in mood_df.columns
-            else np.zeros(n, dtype=bool))
-    sim = np.where(warm, np.nan, markets.mood)
-    sim_hold = score_window_rows(sim, markets.nifty, hold, scored_on)
-    dev_p, dev_chance = random_market.share_as_high(
-        dev_rho, score_window_rows(sim, markets.nifty, dev, scored_on))
+    none = np.array([])
+    dev_p, dev_chance = random_market.share_as_high(dev_rho, chance.dev if chance else none)
     if validated:
         hold_rho, _ = score_window(signal, nifty, hold, validated)
-    p, chance = random_market.share_as_high(hold_rho, sim_hold)
+    p, chance_rho = random_market.share_as_high(hold_rho, chance.hold if chance else none)
 
     margin_chance = float("nan")
     if np.isfinite(base_rho):
         margin = float(hold_rho - base_rho)
         diffs = block_margins(signal, b, nifty, hold, scored_on)
-        sim_base = score_window_rows(np.where(warm, np.nan, -markets.pe), markets.nifty, hold, scored_on)
-        margin_p, margin_chance = random_market.share_as_high(margin, sim_hold - sim_base)
+        margin_p, margin_chance = random_market.share_as_high(margin, chance.margin if chance else none)
 
-    if not validated or not np.isfinite(p):
+    if not validated or not np.isfinite(hold_rho):
         verdict = VERDICT_INSUFFICIENT
     elif hold_rho < GATE_MIN_RHO:
         verdict = VERDICT_NO_EDGE
+    elif chance is None:
+        verdict = VERDICT_UNTESTED
+    elif not np.isfinite(p):
+        verdict = VERDICT_INSUFFICIENT
     elif p > GATE_MAX_P_VALUE:
         verdict = VERDICT_UNPROVEN
     elif not np.isfinite(base_rho):
@@ -292,7 +292,7 @@ def validate(
         verdict=verdict,
         holdout_rho=hold_rho,
         p_value=p,
-        chance_rho=chance,
+        chance_rho=chance_rho,
         per_horizon=per_h,
         baseline_rho=float(base_rho),
         baseline_per_horizon=base_per_h,
@@ -308,7 +308,7 @@ def validate(
         holdout_start=str(mood_df["DATE"].iloc[hold_start].date()),
         independent_windows=iw,
         horizons=list(horizons),
-        n_markets=len(markets),
+        n_markets=chance.n_markets if chance else 0,
         validated_horizons=list(validated),
         descriptive_horizons=list(descriptive),
     )

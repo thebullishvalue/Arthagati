@@ -6,7 +6,7 @@
 
 Valuation-Anchored Sentiment · Ornstein-Uhlenbeck · Kalman · Walk-Forward Spearman
 
-[![Version](https://img.shields.io/badge/version-2.22.1-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-2.23.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
@@ -69,6 +69,7 @@ arthagati.py        Streamlit app: ingestion, the engine pipeline, the pages
 config.py           every tunable constant, the predictor profiles and their measurements
 validation.py       the held-out signal validation (holdout, random markets, the PE ratio to beat)
 random_market.py    the null both tests share: markets nothing predicts, drawn from NIFTY's own returns
+chance.py           those markets' results for each profile, measured ahead and shipped (chance.npz)
 precedent.py        what followed each mood band, and whether the band order held out of sample
 core/               the family console (logger_config.py) and Anumaan's engine (anumaan.py)
 ui/                 theme.css + theme.py (the family design system), components,
@@ -76,6 +77,7 @@ ui/                 theme.css + theme.py (the family design system), components,
 ui/tabs/            one module per page and panel: landing, mood, analogs, drivers,
                     validation, configuration, and the panels they share
 static/fonts/       the two typefaces, served by the app
+tools/              measure_chance.py, which rewrites chance.npz
 tests/              causality, determinism, loading, the verdict, the tape (pytest)
 docs/               the guide and the product vision
 ```

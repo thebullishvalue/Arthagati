@@ -29,6 +29,8 @@ from ui.components import (
     render_empty_state,
     render_interpretation_card,
     render_kpi_strip,
+    chance_id,
+    render_chance_request,
     render_note,
     render_section_header,
     render_table_panel,
@@ -53,7 +55,7 @@ def _verdict_card(r: dict) -> tuple[str, str]:
             f"{r['n_holdout'] / shortest:.1f} independent {shortest}-day windows. A verdict needs "
             f"{val.MIN_INDEPENDENT_WINDOWS:.0f}: overlapping windows make a short holdout look "
             "like far more evidence than it is.")
-    chance = (
+    chance = "" if not r["n_markets"] else (
         f"The same engine run on {r['n_markets']:,} markets nothing predicts averages "
         f"<strong>{fmt.rho(r['chance_rho'])}</strong>, because a score built on PE falls when price "
         f"falls, and inside a window a low is only a low if price rose after it.")
@@ -63,6 +65,11 @@ def _verdict_card(r: dict) -> tuple[str, str]:
             + ("The score ranked NIFTY's next returns the wrong way round. " if r["holdout_rho"] < 0 else
                "That is too small to matter, whatever chance gives. ")
             + chance)
+    if v == val.VERDICT_UNTESTED:
+        return "Right way round, not tested against chance", (
+            f"A higher score was followed by better NIFTY returns: mean Spearman rho "
+            f"<strong>{fmt.rho(r['holdout_rho'])}</strong> over {horizons}. A score built on PE earns part of that in "
+            "any market, and how much has not been measured for this set of columns, so it is not evidence of an edge.")
     pe_line = ""
     if np.isfinite(r["margin"]):
         pe_line = (
@@ -106,12 +113,12 @@ def _verdict_card(r: dict) -> tuple[str, str]:
 
 
 @st.cache_data(max_entries=3, show_spinner=False)
-def _run_validation(mood_df: pd.DataFrame, pe: np.ndarray, _markets) -> dict:
-    # The markets follow from the frame, which is hashed, so they are not hashed again.
-    return val.validate(mood_df, _markets(), baseline=-pe).to_dict()
+def _run_validation(mood_df: pd.DataFrame, pe: np.ndarray, _chance, chance_id: tuple) -> dict:
+    # chance_id stands for _chance in the cache's key.
+    return val.validate(mood_df, _chance, baseline=-pe).to_dict()
 
 
-def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, random_markets) -> None:
+def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, chance, on_ask) -> None:
     if mood_df is None or mood_df.empty or "NIFTY" not in mood_df.columns:
         render_empty_state(
             "No engine output to validate",
@@ -122,8 +129,7 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, random_markets) -> None:
 
     pe = (raw_df["NIFTY50_PE"].to_numpy(dtype=float)
           if "NIFTY50_PE" in raw_df.columns else np.full(len(mood_df), np.nan))
-    with st.spinner("Running the engine on markets nothing predicts, to see what chance scores. Once per data load; a large profile takes a minute or two…"):
-        r = _run_validation(mood_df, pe, random_markets)
+    r = _run_validation(mood_df, pe, chance, chance_id(chance))
 
     margin = r["margin"]
     p_ok = r["p_value"] <= val.GATE_MAX_P_VALUE      # False for NaN
@@ -143,7 +149,8 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, random_markets) -> None:
          "subtext": f"{r['n_holdout']:,} rows from {fmt.when(pd.Timestamp(r['holdout_start']))}",
          "color_class": "neutral" if r["holdout_rho"] > 0 else "danger", "icon": "target"},
         {"label": "Significance", "value": f"p {fmt.pvalue(r['p_value'])}",
-         "subtext": f"{r['n_markets']:,} random markets average {fmt.rho(r['chance_rho'])}",
+         "subtext": (f"{r['n_markets']:,} random markets average {fmt.rho(r['chance_rho'])}"
+                     if r["n_markets"] else "chance not measured for this set"),
          "color_class": "success" if p_ok else "warning", "icon": "shield"},
         {"label": "vs −PE baseline",
          "value": fmt.rho(margin) if np.isfinite(margin) else "—",
@@ -168,11 +175,15 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, random_markets) -> None:
     title, body = _verdict_card(r)
     render_interpretation_card(title, body, color=_verdict_tone(r["verdict"]))
 
+    if chance is None:
+        render_chance_request(on_ask, key="val-chance")
+
     render_note(
         f"The verdict uses <strong>{validated}</strong>"
         + (f"; <strong>{descriptive}</strong> is shown below but not tested, because "
            f"{r['n_holdout']:,} rows hold too few independent windows of that length"
            if descriptive else "")
+        + (f". The random markets were measured on the sheet to {fmt.when(pd.Timestamp(chance.measured))}" if chance else "")
         + ". Nothing is fitted to this window. Keep it that way: choose a profile on its "
           "development p, not on the numbers here, or they stop being a test.")
 

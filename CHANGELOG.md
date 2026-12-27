@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.23.0] — 2026-12-27
+### Fixed
+- **Analogs and Validation no longer load the server.** The first visit to either ran the engine on 1,000 random markets,
+  and again whenever a cell of the sheet changed. Streamlit throttled the app for it. The nine profiles' results are now
+  measured ahead and shipped with the app (`chance.npz`), and both pages open at once. The verdicts are the same.
+### Changed
+- A custom set of columns has no shipped results. Its pages show the record with the verdict *Not Tested*, and a button
+  that measures it when you ask.
+- About a year from now (250 more rows) the shipped results count as out of date and every profile reads *Not Tested*.
+  `tools/measure_chance.py` measures them again.
+
+---
+
 ## [v2.22.1] — 2026-12-27
 ### Fixed
 - **The age of the data is counted in NSE sessions.** Thursday's close read "T-3" on a Sunday after a holiday, with nothing newer to be had.

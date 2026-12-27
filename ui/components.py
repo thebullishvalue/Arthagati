@@ -1530,3 +1530,17 @@ def warmup_note(mood_df) -> str:
                 "than measured on data preceding it; later dates are causal.")
     except (IndexError, KeyError, TypeError, ValueError):
         return ""
+
+
+def render_chance_request(on_ask, key: str) -> None:
+    """For a set of columns whose chance results are not shipped: say so, and offer to measure them."""
+    render_note(
+        "Chance results ship with the nine profiles, and hold for about a year of new rows. There are none for this set of "
+        "columns on this sheet, so its record is shown without a p-value. Measuring it runs the engine 1,000 times: several minutes on a small server, and the host "
+        "may slow the app down for it.")
+    st.button("Measure chance for this set", key=key, on_click=on_ask)
+
+
+def chance_id(chance) -> tuple:
+    """What tells one set of chance results from another, for a cache key."""
+    return () if chance is None else (chance.n_markets, chance.measured, float(chance.hold.sum()))

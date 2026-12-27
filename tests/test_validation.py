@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import chance
 import precedent as prec
 import random_market
 import validation as val
@@ -32,7 +33,7 @@ def markets_for(score, nifty, pe, k=200):
 def verdict(score, nifty, baseline=None):
     frame = pd.DataFrame({"DATE": pd.bdate_range("2005-01-03", periods=N), "Mood_Score": score, "NIFTY": nifty})
     pe = np.zeros(N) if baseline is None else -baseline
-    return val.validate(frame, markets_for(score, nifty, pe), baseline=baseline)
+    return val.validate(frame, chance.measure(frame, markets_for(score, nifty, pe)), baseline=baseline)
 
 
 def test_an_inverted_score_has_no_edge(market):
@@ -61,7 +62,7 @@ def test_cheap_is_good_earns_nothing_on_a_random_walk():
         nifty = 10_000 * np.exp(np.cumsum(rng.normal(3e-4, 0.01, N)))
         sims = random_market.simulate_prices(nifty, 200, seed=i)
         frame = pd.DataFrame({"DATE": pd.bdate_range("2005-01-03", periods=N), "Mood_Score": -nifty, "NIFTY": nifty})
-        r = val.validate(frame, RandomMarkets(nifty=sims, pe=sims, mood=-sims))
+        r = val.validate(frame, chance.measure(frame, RandomMarkets(nifty=sims, pe=sims, mood=-sims)))
         assert r.chance_rho > 0.3
         ps.append(r.p_value)
     assert 0.25 < np.mean(ps) < 0.75 and np.mean(np.array(ps) <= 0.05) <= 0.25
@@ -79,9 +80,9 @@ def test_band_order_is_tested_against_random_markets(market):
     signal, nifty, _ = market
     score = np.clip(signal * 6, -100, 100)
     frame = pd.DataFrame({"DATE": pd.bdate_range("2005-01-03", periods=N), "Mood_Score": score, "NIFTY": nifty})
-    held = prec.build(frame, markets_for(score, nifty, np.ones(N)))
+    held = prec.build(frame, chance.measure(frame, markets_for(score, nifty, np.ones(N))))
     assert held.verdict == prec.VERDICT_HELD and held.n_markets == 200
-    turned = prec.build(frame.assign(Mood_Score=-score), markets_for(-score, nifty, np.ones(N)))
+    turned = prec.build(frame.assign(Mood_Score=-score), chance.measure(frame, markets_for(-score, nifty, np.ones(N))))
     assert turned.verdict == prec.VERDICT_NOT_HELD
 
 

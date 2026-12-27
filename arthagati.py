@@ -43,6 +43,7 @@ if str(PROJECT_ROOT) not in sys.path:
 # Structured terminal console (banner / phase / step / checkpoint / summary).
 from core.logger_config import console, generate_run_id, capture_library_output
 from core import anumaan as anumaan_engine
+import chance
 import random_market
 
 # Quiet noisy library loggers — the structured console handles user-facing output
@@ -1576,21 +1577,16 @@ def _score_random_markets_impl(df: pd.DataFrame, dependent_vars, prices: np.ndar
 _MARKET_CHUNK = 250
 
 
-@st.cache_data(max_entries=3, show_spinner=False)
-def _score_random_markets(df: pd.DataFrame, dependent_vars: tuple) -> np.ndarray:
-    prices = random_market.simulate_prices(df["NIFTY"].to_numpy(dtype=np.float64))
-    return np.concatenate([_score_random_markets_impl(df, dependent_vars, prices[i:i + _MARKET_CHUNK])
-                           for i in range(0, len(prices), _MARKET_CHUNK)])
-
-
 def score_random_markets(df: pd.DataFrame, dependent_vars) -> random_market.RandomMarkets:
-    """The markets with the active set's score on each. Only the score is cached; the prices are redrawn."""
+    """1,000 markets with the active set's score on each: from ten processor-seconds for no predictors to minutes for
+    thirty. No page runs this unasked; the profiles' results are shipped (chance.py)."""
     nifty = df["NIFTY"].to_numpy(dtype=np.float64)
     prices = random_market.simulate_prices(nifty)
     return random_market.RandomMarkets(
         nifty=prices.astype(np.float32),
         pe=(df["NIFTY50_PE"].to_numpy(dtype=np.float64) * (prices / nifty)).astype(np.float32),
-        mood=_score_random_markets(df, tuple(dependent_vars)))
+        mood=np.concatenate([_score_random_markets_impl(df, dependent_vars, prices[i:i + _MARKET_CHUNK])
+                             for i in range(0, len(prices), _MARKET_CHUNK)]))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1755,6 +1751,23 @@ def first_model(profile: str | None, available: list[str]) -> tuple[str, tuple]:
         if profile_applies(profile, present):
             return profile, tuple(present)
     return DEFAULT_PROFILE, default_predictors(available)
+
+
+def eligible_predictors(df: pd.DataFrame) -> list[str]:
+    """The sheet's columns that may feed the engine.
+
+    Columns derived from NIFTY are withheld: using one makes the valuation score partly a function of the price it is
+    then evaluated against, and any measured edge would be partly price predicting itself.
+    """
+    return [
+        col for col in df.columns
+        if col not in NON_PREDICTOR_COLS
+        and col not in CIRCULAR_COLUMNS
+        and col not in DUPLICATE_COLUMNS
+        and pd.api.types.is_numeric_dtype(df[col])
+        and float((df[col].notna() & (df[col] != 0)).mean() * 100) >= PREDICTOR_MIN_COVERAGE
+        and df[col].nunique() >= PREDICTOR_MIN_UNIQUE
+    ]
 
 
 def default_predictors(available: list[str]) -> tuple:
@@ -1936,7 +1949,7 @@ def _clear_engine_caches() -> None:
     the data this app owns.
     """
     for fn in (load_data, calculate_anchor_correlations, calculate_historical_mood,
-               calculate_wavetrend, calculate_anumaan, _score_random_markets):
+               calculate_wavetrend, calculate_anumaan):
         try:
             fn.clear()
         except Exception:  # pragma: no cover — older Streamlit without .clear()
@@ -2191,18 +2204,7 @@ def main():
     console.item("Date range", f"{raw_df['DATE'].min().date()} → {raw_df['DATE'].max().date()}")
     console.end_phase("Data Ingestion")
 
-    # Columns derived from NIFTY are withheld from selection: using one makes
-    # the valuation score partly a function of the price it is then evaluated
-    # against, and any measured edge would be partly price predicting itself.
-    available_predictors = [
-        col for col in raw_df.columns
-        if col not in NON_PREDICTOR_COLS
-        and col not in CIRCULAR_COLUMNS
-        and col not in DUPLICATE_COLUMNS
-        and pd.api.types.is_numeric_dtype(raw_df[col])
-        and float((raw_df[col].notna() & (raw_df[col] != 0)).mean() * 100) >= PREDICTOR_MIN_COVERAGE
-        and raw_df[col].nunique() >= PREDICTOR_MIN_UNIQUE
-    ]
+    available_predictors = eligible_predictors(raw_df)
     current_preds = st.session_state.get("active_predictors")
     if current_preds is None:
         st.session_state["predictor_profile"], st.session_state["active_predictors"] = first_model(
@@ -2309,9 +2311,24 @@ def main():
                 action_label="Try Refresh data, or a different predictor profile",
             )
 
-    def random_markets():
-        """The markets Validation and Analogs test against. Scored on first use, then cached for both."""
-        return score_random_markets(raw_df, selected_preds)
+    # What Validation and Analogs test against. Shipped for the profiles. For any other set it is measured only when
+    # asked, and kept for the session: it is a minute or more of a processor, and the host throttles an app for that.
+    chance_key = (chance.key(selected_preds), len(mood_df))
+
+    def _ask_for_chance() -> None:
+        st.session_state["_chance_asked"] = chance_key
+
+    def chance_result():
+        """The random markets' results for the active set, or None where they are neither shipped nor asked for."""
+        found = chance.shipped(mood_df, selected_preds)
+        if found is not None or st.session_state.get("_chance_asked") != chance_key:
+            return found
+        kept_key, kept = st.session_state.get("_chance", (None, None))
+        if kept_key != chance_key:
+            with st.spinner("Running the engine on 1,000 markets nothing predicts. This can take several minutes…"):
+                kept = chance.measure(mood_df, score_random_markets(raw_df, selected_preds))
+            st.session_state["_chance"] = (chance_key, kept)
+        return kept
 
     # ─── Pages — thin wrappers. None recomputes the pipeline above. ────────
     def _page_mood() -> None:
@@ -2323,7 +2340,7 @@ def main():
 
     def _page_analogs() -> None:
         _shell()
-        _safe("Analogs", lambda: render_analogs(mood_df, random_markets))
+        _safe("Analogs", lambda: render_analogs(mood_df, chance_result(), _ask_for_chance))
         _render_footer()
 
     def _page_drivers() -> None:
@@ -2336,7 +2353,7 @@ def main():
 
     def _page_validation() -> None:
         _shell()
-        _safe("Validation", lambda: render_validation(mood_df, raw_df, random_markets))
+        _safe("Validation", lambda: render_validation(mood_df, raw_df, chance_result(), _ask_for_chance))
         _render_footer()
 
     def _page_config() -> None:

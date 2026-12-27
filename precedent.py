@@ -96,6 +96,7 @@ VERDICT_HELD = "Order Held"
 VERDICT_UNPROVEN = "Not Established"
 VERDICT_NOT_HELD = "No Order"
 VERDICT_INSUFFICIENT = "Insufficient Data"
+VERDICT_UNTESTED = "Not Tested"          # chance has not been measured for this set of columns
 
 SPLITS: tuple[str, ...] = ("All", "Development", "Holdout")
 
@@ -243,9 +244,12 @@ def market_spreads(markets: random_market.RandomMarkets, valid: np.ndarray | Non
 
 
 # ── the report ───────────────────────────────────────────────────────────────
-def build(mood_df: pd.DataFrame, markets: random_market.RandomMarkets, horizons: Iterable[int] = HORIZONS,
+def build(mood_df: pd.DataFrame, chance, horizons: Iterable[int] = HORIZONS,
           holdout_fraction: float = val.HOLDOUT_FRACTION) -> PrecedentReport:
-    """Every day sorted into the band the engine read that day, and what NIFTY did next."""
+    """Every day sorted into the band the engine read that day, and what NIFTY did next.
+
+    ``chance`` (chance.Chance) is the same engine on markets nothing predicts; without it the order is not tested.
+    """
     horizons = [int(h) for h in horizons]
     n = len(mood_df)
     dates = pd.to_datetime(mood_df["DATE"]).reset_index(drop=True)
@@ -307,19 +311,22 @@ def build(mood_df: pd.DataFrame, markets: random_market.RandomMarkets, horizons:
     hold_sides_ok = all(
         ((b[hs:] == k) & np.isfinite(R_by_h[h][hs:])).sum() >= MIN_BAND_DAYS
         for k in (BEARISH, BULLISH) for h in validated)
-    p, usable, chance = float("nan"), 0, {}
-    if validated and hold_sides_ok:
+    p, usable, points = float("nan"), 0, {}
+    testable = bool(validated and hold_sides_ok)
+    if testable and chance is not None:
         window = slice(hs, n)
         Rs = [R_by_h[h][window] for h in validated]
-        sims, chance = market_spreads(markets, valid, window, validated)
-        usable = int(np.isfinite(sims).sum())
-        p, _ = random_market.share_as_high(_spread_stat(Rs, [float(np.nanstd(r)) for r in Rs], b[window]), sims)
-    if not np.isfinite(p):
+        points = chance.points
+        usable = int(np.isfinite(chance.spread).sum())
+        p, _ = random_market.share_as_high(_spread_stat(Rs, [float(np.nanstd(r)) for r in Rs], b[window]),
+                                           chance.spread)
+    if not testable or (chance is not None and not np.isfinite(p)):
         verdict = VERDICT_INSUFFICIENT
     else:
         hold_pos = all((spread["Holdout"][str(h)] or 0.0) > 0 for h in validated)
         dev_pos = all((spread["Development"][str(h)] or 0.0) > 0 for h in validated)
         verdict = (VERDICT_NOT_HELD if not (hold_pos and dev_pos) else
+                   VERDICT_UNTESTED if chance is None else
                    VERDICT_HELD if p <= val.GATE_MAX_P_VALUE else VERDICT_UNPROVEN)
 
     # Episodes, with what followed each: the mean over the episode's own days, per horizon.
@@ -366,7 +373,7 @@ def build(mood_df: pd.DataFrame, markets: random_market.RandomMarkets, horizons:
         verdict=verdict, holdout_start=str(dates[hs].date()) if hs < n else "", n_holdout=int(n_hold),
         validated_horizons=validated, descriptive_horizons=descriptive,
         p_value=float(p), n_markets=usable,
-        chance_spread={str(h): v for h, v in chance.items()},
+        chance_spread={str(h): v for h, v in points.items()},
         spread=spread, ordered=ordered, rows=rows, episodes=episodes,
         episode_counts=ep_counts, brief_days=brief, band_days={BANDS[k]: v for k, v in band_days.items()},
         today=today, horizons=horizons,
