@@ -18,6 +18,7 @@ import html as html_mod
 import re
 import re as _re
 from contextlib import contextmanager as _contextmanager
+from pathlib import Path
 
 import pandas as pd
 import numpy as np
@@ -1032,6 +1033,9 @@ _TABLE_FONTS = "".join(
     )
 )
 
+#: The signs those files leave out, ₹ among them: the page's own block (ui/theme.css, SIGNS).
+_TABLE_SIGNS = _re.search(r"/\* SIGNS.*?\*/(.*?)/\* end of SIGNS", Path(__file__).with_name("theme.css").read_text(encoding="utf-8"), _re.S)[1]
+
 
 # (``MIN_PRECEDENT_N`` lived here: the old Analogs page's floor on distinct matches. The floor now
 # lives with the measurement, as ``precedent.MIN_EPISODES``.)
@@ -1378,9 +1382,10 @@ def render_data_table(
     # hairline rules. Nothing here is a one-off number.
     table_html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><style>
     {_TABLE_FONTS}
+    {_TABLE_SIGNS}
     * {{ margin:0; padding:0; box-sizing:border-box; }}
     html {{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }}   /* iOS keeps the type scale as written (theme.css: "Text keeps its size on a phone") */
-    body {{ font-family:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+    body {{ font-family:'JetBrains Mono',Inter,ui-monospace,SFMono-Regular,Menlo,monospace;
             background:transparent; color:{t['ink_primary']};
             font-variant-numeric:tabular-nums; font-feature-settings:"tnum" 1,"zero" 1; }}
     /* A hair of top padding so the sticky header cannot sit flush against
