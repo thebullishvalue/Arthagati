@@ -70,7 +70,7 @@ st.set_page_config(
 # ══════════════════════════════════════════════════════════════════════════════
 
 from ui.theme import (
-    inject_css,
+    inject_css, one_stays,
     keep_columns,
     keep_view,
     kept_appearance,
@@ -1984,7 +1984,7 @@ def _render_appearance_control() -> None:
         st.markdown('<div class="sidebar-title">Appearance</div>', unsafe_allow_html=True)
         mode = st.segmented_control(
             "Appearance", list(APPEARANCES), key="theme_mode",
-            default=theme_choice(), label_visibility="collapsed",
+            on_change=one_stays("theme_mode", theme_choice()), label_visibility="collapsed",
             help="Slate — dark, for working. Paper — light, for reading and print.",
         )
         # Mirror into the DURABLE key and rerun, so the stylesheet at the top
