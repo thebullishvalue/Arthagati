@@ -33,5 +33,8 @@ textColor = "#E1E7F0"
 toolbarMode = "minimal"
 
 [server]
+# boot.py reads changed code itself, all at once. Streamlit's own way (unload every module at each changed file,
+# whoever is reading them) broke pages during an update, so it watches the page's script only.
+folderWatchBlacklist = ["**"]
 # Serves ./static at app/static: the app's own copy of its two fonts.
 enableStaticServing = true

@@ -41,11 +41,84 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 # Structured terminal console (banner / phase / step / checkpoint / summary).
-from core.logger_config import console, generate_run_id, capture_library_output
-from core import anumaan as anumaan_engine
-import chance
-import random_market
+import boot
 
+for attempt in boot.attempts():
+    with attempt:
+        from core.logger_config import console, generate_run_id, capture_library_output
+        from core import anumaan as anumaan_engine
+        import chance
+        import random_market
+        from ui.theme import (
+            inject_css, one_stays,
+            keep_columns,
+            keep_view,
+            kept_appearance,
+            kept_columns,
+            progress_bar,
+        )
+        from ui.components import (
+            render_ticker,
+            render_top_bar,
+            render_nav_brand,
+            render_notice_rail,
+            render_empty_state,
+            warmup_note,
+        )
+        from ui.market_days import last_closed_day, sessions_between
+        from ui import format as fmt
+        from ui import signals as sig
+        from ui import usage
+        from ui.tabs.tab_landing import render_landing_page
+        from ui.tabs.tab_mood import render as render_mood
+        from ui.tabs.tab_analogs import render as render_analogs
+        from ui.tabs.tab_drivers import render as render_drivers
+        from ui.tabs.tab_validation import render as render_validation
+        from ui.tabs.tab_config import render as render_config
+        from config import (
+            COMPANY,
+            PRODUCT_NAME,
+            VERSION,  # noqa: E402
+            EXPECTED_COLUMNS,
+            DEPENDENT_VARS,
+            NON_PREDICTOR_COLS,
+            CIRCULAR_COLUMNS,
+            DUPLICATE_COLUMNS,
+            PREDICTOR_MIN_COVERAGE,
+            PREDICTOR_MIN_UNIQUE,
+            PREDICTOR_PROFILES,
+            DEFAULT_PROFILE,
+            REQUIRED_COLUMNS,
+            TIMEFRAMES,
+            CORR_HALF_LIFE,
+            PCT_HALF_LIFE,
+            MOOD_SCALE,
+            KALMAN_CI_Z,
+            KALMAN_HALF_LIFE,
+            DATA_TTL,
+            CORR_MIN_WARMUP,
+            CORR_REBALANCE_PERIOD,
+            REGIME_WINDOW,
+            REGIME_MIN_HISTORY,
+            REGIME_SMOOTH,
+            WT_CHANNEL_LEN,
+            WT_AVERAGE_LEN,
+            WT_SIGNAL_LEN,
+            WT_ALMA_OFFSET,
+            WT_ALMA_SIGMA,
+            WT_OB_QUANTILE_1,
+            WT_OB_QUANTILE_2,
+            WT_OB_LEVEL_1,
+            WT_OB_LEVEL_2,
+            ANUMAAN_H,
+            ANUMAAN_COVER,
+            ANUMAAN_TOUCH,
+            ANUMAAN_ETA,
+            OU_PROJ_SESSIONS,
+            STALE_DATA_DAYS,
+            MOOD_BAND_INNER,
+            MOOD_BAND_OUTER,
+        )
 # Quiet noisy library loggers — the structured console handles user-facing output
 logging.basicConfig(
     level=logging.WARNING,
@@ -70,31 +143,6 @@ st.set_page_config(
 # UI MODULE — Obsidian Quant design system
 # ══════════════════════════════════════════════════════════════════════════════
 
-from ui.theme import (
-    inject_css, one_stays,
-    keep_columns,
-    keep_view,
-    kept_appearance,
-    kept_columns,
-    progress_bar,
-)
-from ui.components import (
-    render_ticker,
-    render_top_bar,
-    render_nav_brand,
-    render_notice_rail,
-    render_empty_state,
-    warmup_note,
-)
-from ui.market_days import last_closed_day, sessions_between
-from ui import format as fmt
-from ui import signals as sig
-from ui.tabs.tab_landing import render_landing_page
-from ui.tabs.tab_mood import render as render_mood
-from ui.tabs.tab_analogs import render as render_analogs
-from ui.tabs.tab_drivers import render as render_drivers
-from ui.tabs.tab_validation import render as render_validation
-from ui.tabs.tab_config import render as render_config
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -120,50 +168,6 @@ SHEET_GID = os.environ.get("ARTHAGATI_SHEET_GID", "")
 # `from arthagati import ...` elsewhere re-executes it as a second module
 # object rather than hitting sys.modules.
 
-from config import (
-    COMPANY,
-    PRODUCT_NAME,
-    VERSION,  # noqa: E402
-    EXPECTED_COLUMNS,
-    DEPENDENT_VARS,
-    NON_PREDICTOR_COLS,
-    CIRCULAR_COLUMNS,
-    DUPLICATE_COLUMNS,
-    PREDICTOR_MIN_COVERAGE,
-    PREDICTOR_MIN_UNIQUE,
-    PREDICTOR_PROFILES,
-    DEFAULT_PROFILE,
-    REQUIRED_COLUMNS,
-    TIMEFRAMES,
-    CORR_HALF_LIFE,
-    PCT_HALF_LIFE,
-    MOOD_SCALE,
-    KALMAN_CI_Z,
-    KALMAN_HALF_LIFE,
-    DATA_TTL,
-    CORR_MIN_WARMUP,
-    CORR_REBALANCE_PERIOD,
-    REGIME_WINDOW,
-    REGIME_MIN_HISTORY,
-    REGIME_SMOOTH,
-    WT_CHANNEL_LEN,
-    WT_AVERAGE_LEN,
-    WT_SIGNAL_LEN,
-    WT_ALMA_OFFSET,
-    WT_ALMA_SIGMA,
-    WT_OB_QUANTILE_1,
-    WT_OB_QUANTILE_2,
-    WT_OB_LEVEL_1,
-    WT_OB_LEVEL_2,
-    ANUMAAN_H,
-    ANUMAAN_COVER,
-    ANUMAAN_TOUCH,
-    ANUMAAN_ETA,
-    OU_PROJ_SESSIONS,
-    STALE_DATA_DAYS,
-    MOOD_BAND_INNER,
-    MOOD_BAND_OUTER,
-)
 
 # ══════════════════════════════════════════════════════════════════════════════
 # ENGINE LOG VERBOSITY
@@ -1869,6 +1873,7 @@ def _compute_engine_output(
     if mood_df.empty:
         prog_slot.empty()
         console.error("calculate_historical_mood returned empty DataFrame")
+        usage.event("run", "failed", predictors=len(selected_preds), why="no mood scores from these predictors")
         console.end_phase("Sentiment Engine")
         on_failure()
         _hidden_pages(lambda: render_empty_state(
@@ -1876,7 +1881,7 @@ def _compute_engine_output(
             "The engine produced no mood scores from these predictors, so there is nothing to show.",
             eyebrow="Engine failed",
             action_label="Press Refresh data in the rail, or choose another predictor profile",
-        ))
+        ), failed="the engine returned nothing")
         st.stop()
     latest_mood = float(mood_df["Mood_Score"].iloc[-1])
     console.success(f"Mood score computed: {latest_mood:+.2f}")
@@ -2049,7 +2054,7 @@ PAGES = (
 )
 
 
-def _hidden_pages(render) -> None:
+def _hidden_pages(render, failed: str = "") -> None:
     """Register every page, hidden, each drawing ``render`` (the landing page, or a failure).
 
     Before a run there is nothing for the pages to show, and the app used to return before
@@ -2060,8 +2065,9 @@ def _hidden_pages(render) -> None:
     address resolves, the stale links go, and the page the reader was on comes back after Run.
     """
     def page() -> None:
-        render()
-        _render_footer()
+        with usage.drawing("Start", failed=failed):
+            render()
+            _render_footer()
 
     st.navigation([st.Page(page, title=title, icon=icon, url_path=path, default=(i == 0))
                    for i, (_, title, icon, path) in enumerate(PAGES)], position="hidden").run()
@@ -2124,6 +2130,7 @@ def _render_rail(available_predictors: list[str] | None) -> None:
 
         st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
         if st.button("Refresh data", width="stretch"):
+            usage.event("session", "reset", by="Refresh data")
             _clear_engine_caches()
             st.rerun()
 
@@ -2145,6 +2152,9 @@ def main():
     keep_view("arthagati_profile", "predictor_profile", [*PREDICTOR_PROFILES, "custom"], DEFAULT_PROFILE)
     keep_columns("arthagati_columns", st.session_state.get("active_predictors"))
 
+    usage.begin()
+    usage.view(window=st.session_state.get("tf_selected"), profile=st.session_state.get("predictor_profile"),
+               theme=theme_choice())
     st.session_state.setdefault("tf_selected", "1Y")      # the first panel drawn names its window too
     st.session_state.setdefault("analysis_started", False)
     st.session_state.setdefault("active_predictors", None)
@@ -2179,13 +2189,14 @@ def main():
     console.header(f"{PRODUCT_NAME} · Analysis", VERSION, run_id=run_id)
     console.main_header("Inputs", {
         "Mode":  "Streamlit interactive",
-        "Sheet": f"…{SHEET_ID[-8:]}" if SHEET_ID else "(env not set)",
+        "Sheet": "configured" if SHEET_ID else "(env not set)",
     })
     _total = 3
     st.session_state["_phase_total"] = _total
     console.start_phase("Data Ingestion", num=1, total=_total)
     console.step(1, "Fetching market data from Google Sheets (GViz API)")
     _progress_bar(progress_slot, 5, "Fetching market data", "Google Sheets · gviz API · CSV decode")
+    run_t0 = time.perf_counter()
     try:
         raw_df = load_data()
     except Exception as exc:                           # noqa: BLE001 — boundary
@@ -2196,9 +2207,10 @@ def main():
         # Only a SheetError is written for the reader: anything else can quote the URL.
         reason = (str(exc) if isinstance(exc, SheetError) else
                   "Something unexpected went wrong while reading the sheet. The detail is in the app's log.")
+        usage.event("source", "failed", "sheet", since=run_t0, why=_redact(exc))
         _hidden_pages(lambda: render_empty_state(
             "The data could not be loaded", reason, eyebrow="Ingestion failed",
-            action_label="Press Refresh data in the rail to try again"))
+            action_label="Press Refresh data in the rail to try again"), failed="the sheet could not be read")
         st.stop()
     console.success(f"Loaded {len(raw_df):,} rows × {len(raw_df.columns)} columns")
     console.item("Date range", f"{raw_df['DATE'].min().date()} → {raw_df['DATE'].max().date()}")
@@ -2217,6 +2229,7 @@ def main():
     selected_preds = st.session_state["active_predictors"]
 
     # ─── Engine ────────────────────────────────────────────────────────────
+    replay = st.session_state.get("_engine_fp") == _dataset_fingerprint(raw_df, selected_preds)
     mood_df = _compute_engine_output(
         raw_df, selected_preds, progress_slot,
         # The rail is drawn in every state, so what the failure screen tells the
@@ -2243,6 +2256,9 @@ def main():
         "Market Entropy": f"{latest.get('Market_Entropy', 0.5):.2f}",
     })
     console.end_run()
+    if not replay:
+        usage.event("run", "ok", since=run_t0, predictors=len(selected_preds), rows=len(raw_df),
+                    to=fmt.when(latest_date, "%d %b %Y"))
 
     _render_rail(available_predictors)
     # Freshness and the as-of date are the command bar's chip; the rail holds controls only.
@@ -2303,7 +2319,7 @@ def main():
         try:
             fn()
         except Exception as exc:                       # noqa: BLE001 — boundary
-            console.error(f"{name} raised: {exc}")
+            usage.broken(name, exc)
             render_empty_state(
                 f"{name} could not be rendered",
                 str(exc),
@@ -2326,43 +2342,50 @@ def main():
         kept_key, kept = st.session_state.get("_chance", (None, None))
         if kept_key != chance_key:
             with st.spinner("Running the engine on 1,000 markets nothing predicts. This can take several minutes…"):
+                t0 = time.perf_counter()
                 kept = chance.measure(mood_df, score_random_markets(raw_df, selected_preds))
+                usage.event("run", "ok", "1,000 random markets", since=t0, predictors=len(selected_preds))
             st.session_state["_chance"] = (chance_key, kept)
         return kept
 
     # ─── Pages — thin wrappers. None recomputes the pipeline above. ────────
     def _page_mood() -> None:
-        _shell()
-        _safe("Mood Engine", lambda: render_mood(
-            mood_df, timeframes=TIMEFRAMES, mood_scale=MOOD_SCALE,
-            ou_proj_sessions=OU_PROJ_SESSIONS))
-        _render_footer()
+        with usage.drawing("Mood Engine"):
+            _shell()
+            _safe("Mood Engine", lambda: render_mood(
+                mood_df, timeframes=TIMEFRAMES, mood_scale=MOOD_SCALE,
+                ou_proj_sessions=OU_PROJ_SESSIONS))
+            _render_footer()
 
     def _page_analogs() -> None:
-        _shell()
-        _safe("Analogs", lambda: render_analogs(mood_df, chance_result(), _ask_for_chance))
-        _render_footer()
+        with usage.drawing("Analogs"):
+            _shell()
+            _safe("Analogs", lambda: render_analogs(mood_df, chance_result(), _ask_for_chance))
+            _render_footer()
 
     def _page_drivers() -> None:
-        _shell()
-        _safe("Drivers", lambda: render_drivers(
-            raw_df, active_preds=selected_preds, available_predictors=available_predictors,
-            calculate_anchor_correlations=calculate_anchor_correlations,
-            shannon_entropy=shannon_entropy))
-        _render_footer()
+        with usage.drawing("Drivers"):
+            _shell()
+            _safe("Drivers", lambda: render_drivers(
+                raw_df, active_preds=selected_preds, available_predictors=available_predictors,
+                calculate_anchor_correlations=calculate_anchor_correlations,
+                shannon_entropy=shannon_entropy))
+            _render_footer()
 
     def _page_validation() -> None:
-        _shell()
-        _safe("Validation", lambda: render_validation(mood_df, raw_df, chance_result(), _ask_for_chance))
-        _render_footer()
+        with usage.drawing("Validation"):
+            _shell()
+            _safe("Validation", lambda: render_validation(mood_df, raw_df, chance_result(), _ask_for_chance))
+            _render_footer()
 
     def _page_config() -> None:
-        _shell()
-        _safe("Configuration", lambda: render_config(
-            available_predictors=available_predictors,
-            resolve_profile=resolve_profile, detect_profile=detect_profile, profile_applies=profile_applies,
-            shown_profile=shown_profile, on_profile_change=_apply_profile, on_predictors_change=_apply_predictors))
-        _render_footer()
+        with usage.drawing("Configuration"):
+            _shell()
+            _safe("Configuration", lambda: render_config(
+                available_predictors=available_predictors,
+                resolve_profile=resolve_profile, detect_profile=detect_profile, profile_applies=profile_applies,
+                shown_profile=shown_profile, on_profile_change=_apply_profile, on_predictors_change=_apply_predictors))
+            _render_footer()
 
     # Mood Engine leads: it is the instrument, and every reading in the app is
     # taken off it. There was an Overview in front of it that restated the same

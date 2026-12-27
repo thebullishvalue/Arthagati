@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.24.0] — 2026-12-28
+### Added
+- **The terminal says what was done with the app**, one line for each thing, always in the same columns: time, session, page,
+  event, result, time taken, facts. Visits, pages, settings, runs, the sheet and how it was served, and failures. A click
+  that changes nothing adds no line, and nothing private is written.
+### Fixed
+- **An update no longer breaks a page that is open.** Streamlit dropped the app's code file by file while pages were still
+  reading it, and a page could fail with a KeyError. Changed code is now read all at once, one page at a time.
+
+---
+
 ## [v2.23.0] — 2026-12-27
 ### Fixed
 - **Analogs and Validation no longer load the server.** The first visit to either ran the engine on 1,000 random markets,
