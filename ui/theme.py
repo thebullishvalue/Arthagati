@@ -622,9 +622,8 @@ def style_secondary_axis(fig, title: str = "", tickformat: str | None = None,
         title_font=dict(**_AXIS_TITLE_FONT, color=ct["tick"]),
         tickfont=dict(**_AXIS_TICK_FONT, color=ct["tick"]),
         title_standoff=14,
-        # Labels stand INSIDE the plot, over the empty stretch the forward path runs
-        # through. Outside, with a title, they took a fifth of a phone's plot width.
-        ticklabelposition="inside",
+        # Outside the plot, as the primary axis's are. Inside, they stood over the empty stretch the
+        # forward path runs through, which on a phone is narrower than they are: they covered the newest days.
         secondary_y=True,
         **kw,
     )

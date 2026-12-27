@@ -238,23 +238,21 @@ def add_pane(fig: go.Figure, df: pd.DataFrame, row: int, *, span_ms: float) -> N
             name=name, hoverinfo="skip", showlegend=False,
         ), row=row, col=1)
 
-    # The tapes' names, at the pane's right edge: what each says now. Placed on the axis
-    # DOMAIN, not at the last row's date: a label in data coordinates makes Plotly widen
-    # the shared x-axis to fit it, which on a phone squeezed every row into half the plot.
-    # On a desktop they sit in the OU projection's empty stretch; on a narrow screen they
-    # may cover the newest rows, so they carry the panel's ground behind them.
+    # The tapes' names and what each says now: a line of its own above the upper pair and one
+    # below the lower. Over the tapes they covered the newest rows, on a phone half of them.
+    # Placed on the axis DOMAIN: a label in data coordinates makes Plotly widen the shared
+    # x-axis to fit it.
     last = an.iloc[-1]
     words = reading_words(last)
     xref, yref = _refs(fig, row)
-    for y, text, colour in (
-        (-(TAPE_Y + OUT_Y) / 2.0, f"LADDER {words['ladder']}<br>TREND {words['trend']}", words["trend_ink"]),
-        ((TAPE_Y + OUT_Y) / 2.0, f"RISK {words['risk']}<br>MOMENTUM {words['momentum']}",
+    for y, anchor, text, colour in (
+        (1.0, "bottom", f"LADDER {words['ladder']} · TREND {words['trend']}", words["trend_ink"]),
+        (0.0, "top", f"RISK {words['risk']} · MOMENTUM {words['momentum']}",
          P["gold"] if words["risk_hot"] else P["neut"]),
     ):
         fig.add_annotation(
-            x=1.0, y=y, xref=f"{xref} domain", yref=yref,
-            text=text, showarrow=False, xanchor="right", xshift=-4, align="left",
-            bgcolor=_rgba(panel_bg(), 0.85),
+            x=0.0, y=y, xref=f"{xref} domain", yref=f"{yref} domain", yanchor=anchor,
+            text=text, showarrow=False, xanchor="left", align="left", yshift=0 if anchor == "bottom" else -4,
             font=dict(size=12, color=colour, family="JetBrains Mono, monospace"),
         )
 

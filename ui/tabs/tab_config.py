@@ -113,7 +113,7 @@ def render(*, available_predictors, resolve_profile, detect_profile, profile_app
         "Active Model",
         "The predictor set is the engine's only structural input. Everything else — "
         "half-lives, band edges, Kalman parameters, the Anumaan cone — is fixed "
-        "in config.py and deliberately not tunable from the interface.",
+        "and deliberately not tunable from the interface.",
         icon="cpu",
     )
     render_kpi_strip([
@@ -177,7 +177,7 @@ def render(*, available_predictors, resolve_profile, detect_profile, profile_app
             render_note(PREDICTOR_PROFILES[chosen]["blurb"])
             if missing:
                 render_note(
-                    f"<strong>{len(missing)} column(s) not in this sheet</strong> — "
+                    f"<strong>{len(missing)} column{'' if len(missing) == 1 else 's'} not in this sheet</strong> — "
                     f"{', '.join(missing[:6])}{'…' if len(missing) > 6 else ''}. The "
                     "preset applies without them, so its recorded measurement no "
                     "longer describes the set you would be running.")

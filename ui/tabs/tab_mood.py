@@ -80,7 +80,7 @@ _TRI = 9  # marker size of the crossover glyphs
 _STACK = {
     1: ([1.0], 440, 0.0),
     2: ([0.65, 0.35], 560, 0.06),
-    3: ([0.48, 0.28, 0.24], 780, 0.045),
+    3: ([0.48, 0.28, 0.24], 790, 0.055),
 }
 #: ui.signals speaks in semantic tones; the card system speaks in CSS
 #: modifier names. One table translates, so neither has to know the other.
@@ -356,6 +356,7 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
     # The tapes and columns are bars: drawn over one another at their own
     # widths, never grouped side by side.
     fig.update_layout(barmode="overlay", bargap=0)
+    fig.update_layout(margin_r=4)        # the index's figures keep their own room at the right
     # No second legend row is reserved here any more: chart_layout's legend stands
     # on the figure's bottom edge and Plotly keeps room for every row it wraps to.
     # secondary_y=False, or the reversed mood range is written onto the price
@@ -386,7 +387,8 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
     # a phone the Anumaan pane's tape names (~90px) pushed every row's data into half the
     # plot. The names now sit at the pane's right edge, where they cannot move the range.
     fig.update_xaxes(range=[pd.Timestamp(df["DATE"].iloc[0]) - pd.Timedelta(hours=12),
-                            pd.Timestamp(proj_dates[-1])])
+                            pd.Timestamp(proj_dates[-1])],
+                     tickformatstops=[dict(dtickrange=["M1", "M12"], value="%b\n%Y")])      # the year under its month: a phone tilted them
 
     # Hairlines on the row boundaries, computed from row_heights so they sit
     # exactly on them.

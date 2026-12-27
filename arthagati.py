@@ -85,6 +85,7 @@ from ui.components import (
     render_empty_state,
     warmup_note,
 )
+from ui.market_days import last_closed_day, sessions_between
 from ui import format as fmt
 from ui import signals as sig
 from ui.tabs.tab_landing import render_landing_page
@@ -2243,7 +2244,7 @@ def main():
 
     _render_rail(available_predictors)
     # Freshness and the as-of date are the command bar's chip; the rail holds controls only.
-    _status_label, _status_tone = fmt.age_label(data_age)
+    _status_label, _status_tone = fmt.age_label(sessions_between(latest_date, last_closed_day()))
 
     # ─── Notices: computed once, rendered under the command bar ────────────
     # These used to render as full-width boxes at the very top of the page,

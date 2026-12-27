@@ -49,6 +49,7 @@ from config import (
 )
 from precedent import EPISODE_GAP
 from ui.components import (
+    _phrases,
     render_header,
     render_kpi_strip,
     render_notice_rail,
@@ -177,14 +178,14 @@ def render_landing_page(version: str, sheet_configured: bool) -> None:
             f'<div class="system-panel">'
             f'<div class="panel-hdr"><div class="ph-left">'
             f'<span class="ph-title">{html_mod.escape(name)}</span>'
-            f'<span class="ph-context">{html_mod.escape(kicker)}</span>'
+            f'<span class="ph-context">{_phrases(kicker)}</span>'
             f'</div></div>'
             f'<div class="panel-copy">{html_mod.escape(body)}</div>'
             f'<div class="panel-specs">'
             + "".join(
                 f'<div class="lookback-row">'
                 f'<span class="lbl">{html_mod.escape(k)}</span>'
-                f'<span class="val">{html_mod.escape(v)}</span></div>'
+                f'<span class="val">{_phrases(v)}</span></div>'
                 for k, v in specs
             )
             + "</div></div>"
