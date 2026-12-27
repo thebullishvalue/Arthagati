@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.20.5] — 2026-12-27
+### Changed
+- **Turning an iPad in Chrome is one step.** The page took over a second to settle and was drawn twice, beside a strip of
+  white. Its width and height are now set together, within about a tenth of a second, on the page's own ground colour.
+
 ## [v2.20.4] — 2026-12-27
 ### Fixed
 - **Turning an iPad in Chrome.** The page could keep the width and height of the way it was held, with the rest of the

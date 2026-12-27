@@ -740,35 +740,37 @@ def _guard_sidebar_popovers() -> None:
 # Chrome on an iPad can keep the page's old width after a turn (or after a turn made while its tab was in the background):
 # the window is 1180 wide, the page is still laid out at 820 and the rest is blank. Asking it to measure again, which is
 # all this did before, gets the old width again. So the window's own size (outerWidth) is compared with the page's: when the window
-# has changed and the page has not, the page that frames this one is first asked to measure again and then given the
-# width in numbers, which is taken back at the next turn. A width that does not take, or that shrinks the page, is put
-# back and not tried again. The frame is held to the window's height, which the browser leaves too tall as well. Touch screens only; a pinch or a chosen text size changes neither side of the comparison.
+# has changed and the page has not, the page that frames this one is given the width in numbers and its frame the height, in one
+# step so that the page is drawn once, and both are taken back at the turn back. The host's ground is the page's own
+# colour meanwhile, not white. A width that does not take, or that shrinks the page, is put
+# back and not tried again. Touch screens only; a pinch or a chosen text size changes neither side of the comparison.
 # Add ?turncheck to an app's address for a box that shows what the device reports.
 _TURN_GUARD_JS = (  # no double quotes or backslashes: it is embedded in a string below
     "(function(){if(window.__turnGuard)return;window.__turnGuard=true;"
     "if(!window.matchMedia('(pointer: coarse)').matches)return;"
     "var T=window,F=null;try{if(window.top!==window&&window.top.document&&window.top.document.documentElement){T=window.top;F=window.frameElement;}}catch(e){T=window;F=null;}"
-    "var R=document.documentElement,said='',tried='',busy=false,was=null,good=null;"
+    "var R=document.documentElement,said='',tried='',busy=false,was=null,good=null,base=0;"
     "function now(){return{W:T.outerWidth||0,H:T.outerHeight||0,w:R.clientWidth,h:R.clientHeight};}"
     "function near(a,b){return Math.abs(a-b)<40;}"
     "function meta(){return T.document.querySelector('meta[name=viewport]');}"
     "function put(c){var m=meta();if(m){if(was===null)was=m.content;m.content=c;}}"
     "function back(){var m=meta();if(m&&was!==null&&m.content!==was)m.content=was;if(F)F.style.maxHeight=F.style.maxWidth='';}"
-    "function told(){var s=T.document.scrollingElement;if(s&&s.scrollLeft)s.scrollLeft=0;window.dispatchEvent(new Event('resize'));}"
-    "function keep(n){good=n;tried='';busy=false;}"
-    "function look(){var n=now();if(busy||!n.W||!n.w)return;if(!good){good=n;return;}"
-    "if(near(n.W,good.W)||!near(n.w,good.w)){if(tried!==n.W+'x'+n.H&&!near(n.w,good.w)||near(n.W,good.W)&&near(n.H,good.H)&&near(n.h,good.h))good=n;return;}"
-    "if(tried===n.W+'x'+n.H)return;"
-    "busy=true;setTimeout(function(){fix(n.W,n.H);},350);}"
-    "function fix(W,H){var g=good,n=now();if(!near(n.W,W)){busy=false;return;}if(!near(n.w,g.w)){told();said='turned by itself';return keep(n);}"
-    "var want=Math.round(W*g.w/g.W);back();told();"
-    "setTimeout(function(){if(near(now().w,want)){said='measured again';return tall(g,H);}"
-    "put((was||meta()&&meta().content||'').replace(/width=[0-9a-z.-]+/,'width='+want));"
-    "setTimeout(function(){if(F&&now().w>want+40)F.style.maxWidth=want+'px';var v=T.visualViewport,ok=near(now().w,want)&&!(v&&v.scale<0.9);"
-    "if(ok){said='width set to '+want;told();return tall(g,H);}"
-    "said='could not set '+want+', put back';tried=W+'x'+H;back();told();busy=false;},450);},300);}"
-    "function tall(g,H){setTimeout(function(){var n=now(),h=H-(g.H-g.h);if(F&&n.h>h+40&&h>200){F.style.maxHeight=h+'px';said+=', height to '+h;told();}keep(now());},150);}"
-    "var soon=function(){[60,500,1300].forEach(function(t){setTimeout(look,t);});};"
+    "function level(){var s=T.document.scrollingElement;if(s&&s.scrollLeft)s.scrollLeft=0;}"
+    "function ground(){var a=document.querySelector('.stApp'),c=a&&getComputedStyle(a).backgroundColor;if(c&&T.document.documentElement.style.backgroundColor!==c){T.document.documentElement.style.backgroundColor=c;if(T.document.body)T.document.body.style.backgroundColor=c;}}"
+    "function keep(){good=now();tried='';busy=false;}"
+    "function look(){var n=now();ground();if(busy||!n.W||!n.w)return;if(!good){good=n;base=n.w;return;}"
+    "var id=n.W+'x'+n.H;if(near(n.W,good.W)){if(F&&F.style.maxHeight&&!near(n.H,good.H)){F.style.maxHeight=(n.H-good.H+good.h)+'px';good=now();}else if(near(n.w,good.w)?near(n.H,good.H):tried!==id)good=n;return;}"
+    "if(!near(n.w,good.w)){if(tried!==id)good=n;return;}"
+    "if(tried===id)return;busy=true;setTimeout(function(){fix(n.W,n.H);},90);}"
+    "function fix(W,H){var g=good,n=now();if(!near(n.W,W)){busy=false;return look();}if(!near(n.w,g.w)){said='turned by itself';return keep();}"
+    "var want=Math.round(W*g.w/g.W),h=H-(g.H-g.h),t=Date.now();"
+    "if(was!==null&&near(want,base)){back();level();wait(function(ok){if(ok){said='put back in '+(Date.now()-t)+' ms';return keep();}set();});}else set();"
+    "function set(){put((was||meta()&&meta().content||'').replace(/width=[0-9a-z.-]+/,'width='+want));if(F){F.style.maxHeight=h>200?h+'px':'';F.style.maxWidth=want<g.w?want+'px':'';}level();"
+    "wait(function(ok){var v=T.visualViewport;if(ok&&!(v&&v.scale<0.9)){said='set to '+want+' x '+h+' in '+(Date.now()-t)+' ms';keep();return setTimeout(function(){if(near(T.outerWidth,W)&&!near(now().w,want))no();},400);}"
+    "no();});}"
+    "function no(){said='could not set '+want+', put back';tried=W+'x'+H;back();good=g;busy=false;}"
+    "function wait(done){var k=0;(function step(){if(near(now().w,want))return done(true);if(++k>12)return done(false);setTimeout(step,40);})();}}"
+    "var soon=function(){look();[60,200,500,1300].forEach(function(t){setTimeout(look,t);});};"
     "['resize','orientationchange','pageshow','focus'].forEach(function(e){T.addEventListener(e,soon);if(T!==window)window.addEventListener(e,soon);});"
     "document.addEventListener('visibilitychange',soon);"
     "if(T.visualViewport)T.visualViewport.addEventListener('resize',soon);"
