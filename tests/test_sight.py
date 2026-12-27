@@ -192,7 +192,7 @@ def test_every_weight_is_loaded_and_every_sign_has_a_face():
 
 
 def test_the_turn_guard_compares_the_page_with_the_window():
-    """It goes by the window's own size, which Chrome on an iPad gets right after a turn, and can sit in a quoted string."""
+    """It goes by the window's own size, right in Chrome on an iPad after a turn, and fits in a quoted string."""
     js = theme._TURN_GUARD_JS
     assert "outerWidth" in js and "visibilitychange" in js and "innerWidth" not in js
     assert not set('"\\\n') & set(js)
