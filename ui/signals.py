@@ -36,17 +36,6 @@ def mood_state(score: float) -> tuple[str, str]:
     return "NEUTRAL", "neutral"
 
 
-def axis_state(level: float, median: float, above: str, below: str) -> str:
-    """Which side of its own expanding median a regime axis is on.
-
-    The rule the regime label itself is split by (``regime_axes``). Fixed cuts
-    did not fit this series: entropy above 0.60 is every day in its history.
-    """
-    if not (np.isfinite(level) and np.isfinite(median)):
-        return "—"
-    return above if level > median else below
-
-
 # ── Crossover detection (display markers only) ─────────────────
 
 def wt_crossovers(wt1: np.ndarray, wt2: np.ndarray, warmup: int = 32):
@@ -54,6 +43,9 @@ def wt_crossovers(wt1: np.ndarray, wt2: np.ndarray, warmup: int = 32):
 
     In the SCORE's terms; the pane's axis is reversed. Neither has been shown to
     say where NIFTY goes next, so they carry no bullish or bearish name.
+
+    Pass the WHOLE history and cut to a window afterwards: the first ``warmup``
+    rows are dropped as unsettled, and in a window they are not.
     """
     p1 = np.concatenate([[np.nan], wt1[:-1]])
     p2 = np.concatenate([[np.nan], wt2[:-1]])

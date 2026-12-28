@@ -2,7 +2,7 @@
 Arthagati — Drivers: what the engine can be given, and what each column looks like.
 
 A screener over the columns the engine accepts: how closely each follows the
-valuation anchor, how noisy it is, how much of it there is, and how it ranked
+valuation anchor, how much of it there is, and how it ranked
 NIFTY's returns before the holdout. The columns it will not accept are listed
 separately with the reason, not ranked among those that can be chosen: several
 are built from NIFTY's own price and used to top the table.
@@ -40,9 +40,9 @@ _DEV_H = 60
 
 
 def _tier(row, max_q: float) -> str:
-    if row["Quality"] >= max_q * 0.5 and row["Coverage"] > 50:
+    if row["Likeness"] >= max_q * 0.5 and row["Coverage"] > 50:
         return "keep"
-    if row["Quality"] >= max_q * 0.2 and row["Coverage"] > 30:
+    if row["Likeness"] >= max_q * 0.2 and row["Coverage"] > 30:
         return "useful"
     return "weak"
 
@@ -70,7 +70,7 @@ def _dev_rho(raw_df, column: str) -> float:
     return val._rho(raw_df[column].to_numpy(dtype=float)[window], fwd[window])
 
 
-def _quality_frame(raw_df, all_vars, pe_lookup, ey_lookup, entropy_fn) -> pd.DataFrame:
+def _quality_frame(raw_df, all_vars, pe_lookup, ey_lookup) -> pd.DataFrame:
     rows = []
     for var in all_vars:
         pe_raw = float(pe_lookup.get(var, np.nan))
@@ -78,29 +78,22 @@ def _quality_frame(raw_df, all_vars, pe_lookup, ey_lookup, entropy_fn) -> pd.Dat
         avg = (abs(pe_raw if np.isfinite(pe_raw) else 0.0)
                + abs(ey_raw if np.isfinite(ey_raw) else 0.0)) / 2
 
-        # First differences, not pct_change. Several predictors cross zero by
-        # construction (both term spreads, the deviation pairs), and a
-        # near-zero denominator produced changes of several hundred x, which
-        # dominated the histogram bin width and corrupted the entropy.
-        diffs = raw_df[var].diff().dropna().to_numpy()
-        entropy = entropy_fn(diffs) if len(diffs) > 10 else 0.5
         col = raw_df[var]
         rows.append({
             "Variable": var,
             "Rho PE": pe_raw,
             "Rho EY": ey_raw,
-            "Entropy": float(entropy),
             # `col != 0` counts NaN as True in pandas, so an all-NaN column
             # used to report 100% coverage.
             "Coverage": float((col.notna() & (col != 0)).mean() * 100),
-            "Quality": float(avg * max(1.0 - entropy, 0.1)),
+            "Likeness": float(avg),
             f"Dev rho +{_DEV_H}D": _dev_rho(raw_df, var),
         })
-    return pd.DataFrame(rows).sort_values("Quality", ascending=False).reset_index(drop=True)
+    return pd.DataFrame(rows).sort_values("Likeness", ascending=False).reset_index(drop=True)
 
 
 def render(raw_df, *, active_preds, available_predictors,
-           calculate_anchor_correlations, shannon_entropy) -> None:
+           calculate_anchor_correlations) -> None:
     active = set(active_preds)
 
     # ── Anchor health ─────────────────────────────────────────────────────
@@ -122,14 +115,14 @@ def render(raw_df, *, active_preds, available_predictors,
     pe_lookup = dict(zip(pe_all["variable"], pe_all["correlation"])) if not pe_all.empty else {}
     ey_lookup = dict(zip(ey_all["variable"], ey_all["correlation"])) if not ey_all.empty else {}
 
-    q = _quality_frame(raw_df, all_vars, pe_lookup, ey_lookup, shannon_entropy)
+    q = _quality_frame(raw_df, all_vars, pe_lookup, ey_lookup)
     if q.empty:
         render_empty_state("No measurable predictors",
-                           "Every eligible column resolved to a zero-quality score.",
+                           "No eligible column could be compared with PE.",
                            eyebrow="Empty universe")
         return
 
-    max_q = float(q["Quality"].max()) or 1.0
+    max_q = float(q["Likeness"].max()) or 1.0
     q["Tier"] = q.apply(lambda r: _TIER_LABEL[_tier(r, max_q)], axis=1)
     q["State"] = np.where(q["Variable"].isin(active), "Active", "Off")
     counts = q["Tier"].value_counts().to_dict()
@@ -141,13 +134,14 @@ def render(raw_df, *, active_preds, available_predictors,
     mirrored = bool(np.nanmax(np.abs(q["Rho PE"] + q["Rho EY"]), initial=0.0) < 0.01)
     if mirrored:
         q = q.drop(columns="Rho EY")
+    q = q.drop(columns="Likeness")            # it orders the table; Rho PE says the same with its sign
 
     # ── 1 · SCAN ──────────────────────────────────────────────────────────
     render_section_header(
         "Predictor Universe",
-        "Every column the engine accepts, ranked by the shape it weights with: how closely "
-        "the column follows the PE anchor, less how noisy its daily changes are. Quality is "
-        "likeness to valuation, not proof of an edge.",
+        "Every column the engine accepts, ranked as it weights them: by how closely the column "
+        "follows the PE anchor, either way round. That is likeness to valuation, not proof of "
+        "an edge.",
         icon="database",
     )
     if bad:
@@ -162,11 +156,11 @@ def render(raw_df, *, active_preds, available_predictors,
         {"label": "Active", "value": str(len(active)),
          "subtext": "feeding the engine", "color_class": "accent", "icon": "cpu"},
         {"label": "Keep", "value": str(counts.get("Keep", 0)),
-         "subtext": "follows PE, low noise", "color_class": "neutral", "icon": "check-circle"},
+         "subtext": "follows PE closely", "color_class": "neutral", "icon": "check-circle"},
         {"label": "Useful", "value": str(counts.get("Useful", 0)),
          "subtext": "follows PE in part", "color_class": "neutral", "icon": "circle"},
         {"label": "Weak", "value": str(counts.get("Weak", 0)),
-         "subtext": "little likeness, or noisy", "color_class": "neutral", "icon": "minus-circle"},
+         "subtext": "little likeness", "color_class": "neutral", "icon": "minus-circle"},
         {"label": "Excluded", "value": str(len(excluded)),
          "subtext": "listed below, with why", "color_class": "neutral", "icon": "alert-triangle"},
     ], max_cols=6)
@@ -213,14 +207,14 @@ def render(raw_df, *, active_preds, available_predictors,
     else:
         render_table_panel(
             view, key="dr-universe",
-            context=f"{len(view)} of {len(q)} · ranked by quality = |rho| × (1 − H)",
+            context=f"{len(view)} of {len(q)} · ranked by |rho| with the anchor",
             chip=("FULL SAMPLE", "warning"),
             label_col="Variable",
             sign_color_cols=set(),
-            col_precision={"Rho PE": 2, "Rho EY": 2, "Entropy": 2,
-                           "Coverage": 0, "Quality": 3, f"Dev rho +{_DEV_H}D": 2},
+            col_precision={"Rho PE": 2, "Rho EY": 2,
+                           "Coverage": 0, f"Dev rho +{_DEV_H}D": 2},
             max_height=520,
-            footer=("Rho PE, entropy and quality use the whole sheet; the engine's own weights "
+            footer=("Rho PE uses the whole sheet; the engine's own weights "
                     "are walk-forward, so they differ. "
                     f"Dev rho: the column against NIFTY's next {_DEV_H} sessions, on the rows "
                     "before the holdout only."

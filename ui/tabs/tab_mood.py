@@ -5,7 +5,7 @@ This is the app's front door: the instrument, and everything read off it.
 
 Reading order — the house convention every page follows:
 
-  1 TRUST   under what conditions?             Regime Diagnostics
+  1 TRUST   how does the score behave?         Score Behaviour
   2 ANCHOR  the instrument itself              Mood Score & Studies
             how far it can go, and was that    Anumaan Reading
             true here?
@@ -17,7 +17,7 @@ ledger belongs at the end.
 
 The three-pane stack:
 
-  Row 1 · Mood Score   the score, the Kalman filter's band, the OU path, with
+  Row 1 · Mood Score   the score, the Kalman filter's band, its reversion path, with
                        NIFTY on a second axis. Anumaan draws nothing here: it
                        has its own pane, and its levels are read in the strip below
   Row 2 · Anumaan      anumaan.pine on the Mood Score: the surprise against the
@@ -68,6 +68,7 @@ from ui.components import (
     render_section_header,
     render_table_panel,
 )
+from ui.market_days import next_sessions
 from ui.theme import (
     chart_color, chart_layout, chart_rgba, grid_rgba, style_axes,
     style_secondary_axis,
@@ -89,74 +90,76 @@ _TONE = {"pos": "success", "neg": "danger", "warn": "warning",
 
 
 def _proj_sessions(n_window: int, longest: int) -> int:
-    """How far to draw the OU path: about a seventh of the plot, never past ``longest``.
+    """How far to draw the reversion path: about a seventh of the plot, never past ``longest``.
 
     A fixed length gave a one-month window three months of projection.
     """
     return int(np.clip(n_window // 6, 5, longest))
 
 
-def _state_cards(last) -> list[dict]:
-    """The regime classifiers, as KPI cards.
+#: Sessions in "lately" on the behaviour strip: about five years.
+_RECENT = 1250
 
-    These were a three-column table on the page that used to precede this one:
-    diagnostic, value, and a sentence explaining how to read it. Five rows of
-    two short values and a caption is a strip, not a table — nothing in it is
-    compared DOWN a column, which is the only thing a table buys. As cards the
-    reading and its interpretation sit on the same object, and the row can be
-    scanned for a tone in one pass without reading a word of it.
+
+def _state_cards(mood_df: pd.DataFrame) -> list[dict]:
+    """How the score has behaved: how long a reading lasts, where it returns to, and where it has lived.
+
+    A Regime label stood here until v2.25.0, with the Hurst exponent and the entropy it was made of. On 90 sessions
+    neither could be told from chance: their spread was that of a shuffled score, and neither said anything about its
+    own value 90 sessions later.
     """
-    hurst, h_med = float(last.get("Hurst_Level", np.nan)), float(last.get("Hurst_Median", np.nan))
-    entropy, e_med = float(last.get("Entropy_Level", np.nan)), float(last.get("Entropy_Median", np.nan))
-    regime = str(last.get("Regime", "Unknown"))
-    # Neutral throughout: these describe the score's recent behaviour. Which regime the
-    # score ranks returns best in changed between the two halves of the history, so none
-    # of them is good or bad news about the reading.
+    last = mood_df.iloc[-1]
+    scored = mood_df.loc[~mood_df["Is_Warmup"].astype(bool), "Mood_Score"] if "Is_Warmup" in mood_df.columns else mood_df["Mood_Score"]
+    recent = scored.tail(_RECENT)
+    long_enough = len(scored) >= 2 * _RECENT
     return [
-        {"label": "Regime", "value": regime, "subtext": "Hurst × entropy, 90 sessions",
-         "color_class": "neutral", "icon": "compass",
-         "tooltip": "Each axis is split at its own median so far, so the label is relative to "
-                    "this score's history. The two cards beside it are the two halves of the label."},
-        {"label": "Hurst exponent", "value": fmt.num(hurst, 2),
-         "subtext": f"{sig.axis_state(hurst, h_med, 'Persistent', 'Reverting')} \u00b7 "
-                    f"its median is {fmt.num(h_med, 2)}",
-         "color_class": "neutral", "icon": "trending-up"},
-        {"label": "Market entropy", "value": fmt.num(entropy, 2),
-         "subtext": f"{sig.axis_state(entropy, e_med, 'Disordered', 'Ordered')} \u00b7 "
-                    f"its median is {fmt.num(e_med, 2)}",
-         "color_class": "neutral", "icon": "zap"},
-        {"label": "OU half-life", "value": fmt.num(last.get("OU_Half_Life"), 0),
-         "subtext": "Sessions to revert halfway to equilibrium",
-         "color_class": "neutral", "icon": "cpu"},
-        {"label": "OU equilibrium", "value": fmt.num(last.get("OU_Mu"), 3, signed=True),
-         "subtext": "Long-run mean, in the engine's own units",
+        {"label": "Half-life", "value": fmt.num(last.get("Half_Life"), 0),
+         "subtext": "Sessions for the score to lose half its distance",
+         "color_class": "neutral", "icon": "cpu",
+         "tooltip": "Measured on the score itself, by how much of its distance is left 60 sessions later."},
+        {"label": "Returns to", "value": fmt.num(last.get("Centre"), 1, signed=True),
+         "subtext": "The level it drifts back towards",
          "color_class": "neutral", "icon": "target"},
+        {"label": "Filtered score", "value": fmt.num(last.get("Smoothed_Mood_Score"), 1, signed=True),
+         "subtext": f"The Kalman filter's reading; the score is {fmt.num(last['Mood_Score'], 1, signed=True)}",
+         "color_class": "neutral", "icon": "activity"},
+        {"label": "Average, 5 years" if long_enough else "Average",
+         "value": fmt.num((recent if long_enough else scored).mean(), 1, signed=True),
+         "subtext": (f"{fmt.num(scored.mean(), 1, signed=True)} over the whole history" if long_enough else
+                     "over the scored history"),
+         "color_class": "neutral", "icon": "bar-chart",
+         "tooltip": "The score compares valuation with its own past, so after years of cheaper readings than before, "
+                    "its zero is not the middle of the recent ones. Read a band beside this figure."},
     ]
+
+
+def _with_turns(mood_df: pd.DataFrame) -> pd.DataFrame:
+    """The frame with WaveTrend's crossovers marked: +1 rose from below zero, −1 fell from above it.
+
+    Found on the whole history and cut to the window with everything else. Found inside the window, its first 32 rows
+    counted as warm-up, and the 6M view showed 6 of its 10.
+    """
+    turn = np.zeros(len(mood_df), dtype=int)
+    if {"WT1", "WT2"} <= set(mood_df.columns):
+        down, up = sig.wt_crossovers(mood_df["WT1"].to_numpy(dtype=float), mood_df["WT2"].to_numpy(dtype=float))
+        turn[down], turn[up] = -1, 1
+    return mood_df.assign(WT_Turn=turn)
 
 
 def _signal_log(df: pd.DataFrame, limit: int = 14) -> pd.DataFrame:
     """WaveTrend crossovers as a dated list, newest first.
 
     The pane marks these as triangles the reader has to hunt for across an 800px
-    stack. The log is the same events with the state at the time. Both read from
-    ui.signals, so they cannot disagree about how many there are.
+    stack. The log is the same events with the state at the time, off the same column.
     """
-    events: list[tuple[int, str, str]] = []
-    if "WT1" in df.columns and "WT2" in df.columns:
-        down, up = sig.wt_crossovers(df["WT1"].to_numpy(dtype=float),
-                                 df["WT2"].to_numpy(dtype=float))
-        events += [(i, "WT1 fell below WT2", "Above zero") for i in down]
-        events += [(i, "WT1 rose above WT2", "Below zero") for i in up]
-    if not events:
-        return pd.DataFrame()
-    events.sort(key=lambda e: e[0], reverse=True)
+    events = df[df["WT_Turn"] != 0].iloc[::-1].head(limit)
     return pd.DataFrame([{
-        "Date": df["DATE"].iloc[i].date(),
-        "Crossover": kind,
-        "Where": side,
-        "Mood": float(df["Mood_Score"].iloc[i]),
-        "NIFTY": float(df["NIFTY"].iloc[i]),
-    } for i, kind, side in events[:limit]])
+        "Date": e["DATE"].date(),
+        "Crossover": "WT1 rose above WT2" if e["WT_Turn"] > 0 else "WT1 fell below WT2",
+        "Where": "Below zero" if e["WT_Turn"] > 0 else "Above zero",
+        "Mood": float(e["Mood_Score"]),
+        "NIFTY": float(e["NIFTY"]),
+    } for _, e in events.iterrows()])
 
 
 def _window_stats(df: pd.DataFrame) -> pd.DataFrame:
@@ -184,7 +187,8 @@ def _window_stats(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
+def render(mood_df, *, timeframes, ou_proj_sessions) -> None:
+    mood_df = _with_turns(mood_df)
     tf = st.session_state.get("tf_selected", "1Y")
     mask = sig.window(mood_df, timeframes, tf)
     df = mood_df.loc[mask].copy()
@@ -194,17 +198,15 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
     if len(df) < 2:
         df = mood_df.tail(min(len(mood_df), 30)).copy()
 
-    last_row = mood_df.iloc[-1]
-
     # ── 1 · TRUST ─────────────────────────────────────────────────────────
     render_section_header(
-        "Regime Diagnostics",
-        "How the score itself has been behaving, against its own history. Descriptive: "
-        "these do not say which way the market goes, nor when to trust the score more.",
+        "Score Behaviour",
+        "How long a reading lasts, where it drifts back to, and where it has been lately. "
+        "Descriptive: none of this says which way the market goes.",
         icon="cpu",
         accent="violet",
     )
-    render_kpi_strip(_state_cards(last_row), max_cols=5, key="mood-state")
+    render_kpi_strip(_state_cards(mood_df), max_cols=4, key="mood-state")
 
     # ── 2 · ANCHOR ────────────────────────────────────────────────────────
     render_section_header(
@@ -263,25 +265,20 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
 
     last = df.iloc[-1]
 
-    # ── OU forward path ───────────────────────────────────────────────────
-    # Stepped in SESSIONS, which is what theta is estimated per, and dated on
-    # weekdays. It is what the fitted model implies, not a tested forecast: 60
-    # sessions out it has beaten "no change" by about 2%.
+    # ── Reversion path ────────────────────────────────────────────────────
+    # Where the score goes if it closes on its usual level at its usual pace (reversion_fit in
+    # arthagati.py). A description, not a call: 60 sessions out it has been about a tenth closer
+    # than "no change" at best. Not drawn until the fit has a year of pairs.
     n_proj = _proj_sessions(len(df), ou_proj_sessions)
-    ou_theta = float(last.get("OU_Theta", 0.05))
-    ou_mu = float(last.get("OU_Mu", 0.0))
-    ou_sigma = float(last.get("OU_Sigma", 1.0))
-    ou_std = ou_sigma / np.sqrt(2.0 * max(ou_theta, 1e-4))
-    proj_dates = pd.bdate_range(start=last["DATE"] + pd.Timedelta(days=1), periods=n_proj)
-    proj_n = np.arange(1, n_proj + 1, dtype=np.float64)
-    x_now = last["Mood_Score"] / mood_scale * max(ou_std, 1e-6) + ou_mu
-    proj_ou = ou_mu + (x_now - ou_mu) * np.exp(-ou_theta * proj_n)
-    proj_mood = np.clip((proj_ou - ou_mu) / max(ou_std, 1e-6) * mood_scale, -100, 100)
-
-    fig.add_trace(go.Scatter(x=proj_dates, y=proj_mood, mode="lines",
-                             name="OU path (model)",
-                             line=dict(color=accent, width=1.2, dash="dot"), opacity=0.6),
-                  row=1, col=1, secondary_y=False)
+    proj_dates = pd.to_datetime(next_sessions(last["DATE"], n_proj))
+    half_life, centre = float(last.get("Half_Life", np.nan)), float(last.get("Centre", np.nan))
+    proj_mood = centre + (float(last["Mood_Score"]) - centre) * 0.5 ** (np.arange(1, n_proj + 1) / half_life)
+    drawn = bool(np.isfinite(proj_mood).all())
+    if drawn:
+        fig.add_trace(go.Scatter(x=proj_dates, y=proj_mood, mode="lines",
+                                 name="Reversion path",
+                                 line=dict(color=accent, width=1.2, dash="dot"), opacity=0.6),
+                      row=1, col=1, secondary_y=False)
 
     _yc = [df["Mood_Score"].to_numpy()]
     for c in ("Confidence_Upper", "Confidence_Lower"):
@@ -296,7 +293,7 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
     # ── Row 2 · Anumaan ───────────────────────────────────────────────────
     if show_an:
         # Columns are never drawn narrower than about a pixel of what is shown,
-        # which runs from the first row to the end of the OU projection.
+        # which runs from the first row to the end of the path.
         _span = (pd.Timestamp(proj_dates[-1]) - pd.Timestamp(df["DATE"].iloc[0])).total_seconds() * 1000.0
         anp.add_pane(fig, df, rows["anumaan"], span_ms=_span)
 
@@ -331,8 +328,7 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
         ):
             fig.add_hline(y=lvl, line_color=colour, line_width=1, line_dash=dash, row=r_wt, col=1)
 
-        down_idx, up_idx = sig.wt_crossovers(df["WT1"].to_numpy(dtype=np.float64),
-                                         df["WT2"].to_numpy(dtype=np.float64))
+        down_idx, up_idx = (np.flatnonzero(df["WT_Turn"] == k) for k in (-1, 1))
         my = max(ob1 * 0.85, 8.0)
         # Pointing the way the line turns ON SCREEN (the axis is reversed), in a neutral
         # ink: a turn is an event, and has not been shown to be a call.
@@ -382,7 +378,7 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
         fig.update_yaxes(tickvals=anp.TICKS, ticktext=anp.TICK_TEXT, zeroline=True, row=r_an, col=1)
     if show_wt:
         style_axes(fig, y_title="WaveTrend", y_range=[wt_hi, wt_lo], row=r_wt, col=1)
-    # The x range is the window and its OU projection, set rather than autoranged: Plotly
+    # The x range is the window and its path, set rather than autoranged: Plotly
     # widens an autoranged axis to fit every annotation placed in data coordinates, and on
     # a phone the Anumaan pane's tape names (~90px) pushed every row's data into half the
     # plot. The names now sit at the pane's right edge, where they cannot move the range.
@@ -407,13 +403,13 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
     mood_label, mood_tone = sig.mood_state(float(last["Mood_Score"]))
     render_chart_panel(
         fig, key="mood-stack",
-        units=f"OU path {n_proj} sessions",
+        units=f"Path {n_proj} sessions" if drawn else "",
         chip=(mood_label, _TONE[mood_tone]),
         window=True,
         footer=f"{fmt.when(df['DATE'].iloc[0])} — {fmt.when(df['DATE'].iloc[-1])} · "
                f"{len(df):,} observations · Anumaan: {ANUMAAN_H}-session horizon, "
                f"{ANUMAAN_COVER:.0f}% landing band. {held}"
-               "OU path: what the fitted model implies, not a tested forecast.",
+               "Reversion path: the score's usual drift back, not a forecast of NIFTY.",
     )
 
     # ── 2b · ANUMAAN READING ─────────────────────────────────────────────
@@ -424,9 +420,9 @@ def render(mood_df, *, timeframes, mood_scale, ou_proj_sessions) -> None:
         render_section_header(
             "Anumaan Reading",
             f"anumaan.pine on the Mood Score. How far the score can go in {ANUMAAN_H} sessions, "
-            "stated as a probability, and how often that has been true on this series. It "
-            "does not call direction: the cone is a range, and its width is learned here, "
-            "not assumed.",
+            "as a range. Its width is learned from its own misses until it holds "
+            f"{ANUMAAN_COVER:.0f}% of the time, so the record shows that the learning works, not "
+            "that the score can be forecast.",
             icon="target",
             accent="cyan",
         )

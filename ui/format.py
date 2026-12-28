@@ -66,14 +66,7 @@ def pts(v, dp: int = 1) -> str:
     """
     if _isnull(v):
         return DASH
-    return _m(f"{float(v):+.{dp}f} pts")
-
-
-def ratio_pct(v, dp: int = 1) -> str:
-    """A 0–1 fraction rendered as a percentage (0.834 → 83.4%)."""
-    if _isnull(v):
-        return DASH
-    return _m(f"{float(v) * 100:.{dp}f}%")
+    return _m(f"{round(float(v), dp) + 0.0:+.{dp}f} pts")          # + 0.0: a rounded nothing has no minus sign
 
 
 def price(v, dp: int = 0) -> str:
@@ -120,22 +113,6 @@ def when(v, fmt: str = "%d %b %Y") -> str:
     if isinstance(v, (datetime, date, pd.Timestamp)):
         return v.strftime(fmt)
     return str(v)
-
-
-def tone_of(v, invert: bool = False) -> str:
-    """Semantic tone for a signed number: ``pos`` / ``neg`` / ``""``.
-
-    ``invert`` is for quantities where up is bad — a spread that reads
-    overbought, a drawdown, an error rate.
-    """
-    if _isnull(v):
-        return ""
-    n = float(v)
-    if n == 0:
-        return ""
-    up = "neg" if invert else "pos"
-    dn = "pos" if invert else "neg"
-    return up if n > 0 else dn
 
 
 def age_label(sessions_behind: int) -> tuple[str, str]:

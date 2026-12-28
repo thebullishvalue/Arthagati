@@ -406,29 +406,6 @@ def render_window_control(key: str = "window") -> None:
         st.rerun()
 
 
-def render_loading_skeleton(
-    key: str,
-    *,
-    rows: int = 1,
-    height: int = 220,
-    title: str = "",
-    context: str = "",
-) -> None:
-    """A panel-shaped placeholder at the size of the thing that is coming.
-
-    Sized to the final content so the layout does not jump when the real
-    panel replaces it. ``rows=1, height=N`` is the chart case (one block);
-    ``rows=N`` is the table case (a header rule plus N row bars).
-    """
-    with panel(key, title, context=context):
-        if rows <= 1:
-            body = f'<div class="skeleton" style="height:{height}px"></div>'
-        else:
-            body = ('<div class="skeleton sk-head"></div>'
-                    + "".join('<div class="skeleton sk-row"></div>' for _ in range(rows)))
-        st.markdown(f'<div class="skeleton-body">{body}</div>', unsafe_allow_html=True)
-
-
 def render_table_panel(
     df,
     key: str,
@@ -459,20 +436,6 @@ def render_table_panel(
     with panel(key, title, context=ctx, meta=meta, chip=chip, footer=footer, actions=actions,
                window=window):
         render_data_table(df, **table_kwargs)
-
-
-def render_chart_error(key: str, title: str, reason: str) -> None:
-    """A failed chart keeps its panel and explains itself inside it.
-
-    A chart that cannot draw must not vanish — a missing panel reads as "there
-    was nothing to show", which is a different claim from "this could not be
-    computed" and the wrong one to make silently.
-    """
-    with panel(key, title, chip=("UNAVAILABLE", "warning")):
-        st.markdown(
-            f'<div class="panel-state">{html_mod.escape(reason)}</div>',
-            unsafe_allow_html=True,
-        )
 
 
 def render_chip(label: str, tone: str = "neutral", *, as_html: bool = False) -> str | None:
@@ -1486,22 +1449,6 @@ def render_data_table(
 
     # Exactly the table's height: the 8px once added for an inset under the panel's header went with the inset.
     _components_html(table_html, height=iframe_h, scrolling=False)
-
-
-def render_warning_box(title: str, content: str) -> None:
-    """Render a themed alert/warning box."""
-    st.markdown(
-        f"""
-        <div class="warning-box">
-            <div class="icon"></div>
-            <div>
-                <div class="title">{html_mod.escape(title)}</div>
-                <div class="content">{_glue(html_mod.escape(content))}</div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
 
 
 def warmup_note(mood_df) -> str:

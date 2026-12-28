@@ -6,21 +6,21 @@
 
 Valuation-Anchored Sentiment · Ornstein-Uhlenbeck · Kalman · Walk-Forward Spearman
 
-[![Version](https://img.shields.io/badge/version-2.24.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
+[![Version](https://img.shields.io/badge/version-2.25.0-2B5FD9)](CHANGELOG.md) [![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)](requirements.txt) [![Streamlit](https://img.shields.io/badge/streamlit-1.52.2-FF4B4B)](requirements.txt) [![License](https://img.shields.io/badge/license-proprietary-6B7280)](LICENSE) [![Pragyam Family](https://img.shields.io/badge/pragyam-family-0F1217)](#the-pragyam-family)
 
 </div>
 
 > One score prices market sentiment against its own history, a second instrument says how far
-> it can move, and a held-out test says whether it has ever been worth anything.
+> it can move, and a test against chance says whether NIFTY's returns have followed it.
 
 ## Overview
 
 Arthagati answers one question: **what is the market's sentiment state, how far should that
-reading be trusted, and has it ever been worth anything?** It reads macro, breadth and valuation
+reading be trusted, and have returns followed it?** It reads macro, breadth and valuation
 series from a Google Sheet and scores the market against its own history, anchored to the PE
-ratio and Earnings Yield. A learned cone says how far the score can move, and a held-out test
-(the last 25% of the sheet, against markets nothing predicts and against the plain PE ratio) says
-whether the score has carried real information, and whether it carries more than PE alone.
+ratio and Earnings Yield. A learned cone says how far the score can move, and a test on every scored day,
+against markets nothing predicts and against the plain PE ratio, says whether returns have followed the score more than
+chance would have it. On the reference sheet that is not established, and the app says so.
 
 ## What It Does
 
@@ -32,8 +32,8 @@ produces five outputs:
 | **Mood Score** | −100 to +100 | PE and Earnings Yield against their own history. The default profile, PE Only, stops there; the others blend in correlation-weighted predictors |
 | **WaveTrend** | (unbounded) | LazyBear oscillator on Mood Score with WT1/WT2 crossover signals |
 | **Anumaan** | σ | [`anumaan.pine`](https://github.com/thebullishvalue/Indicator) on the Mood Score: a learned 80% cone with touch levels, the surprise against it, trend and risk tapes, and its own calibration record. Drawn under the mood chart |
-| **Precedent** | — | What NIFTY did after the days read in each band, against all days over the same history, and whether the band order held out of sample. Shown on the Analogs page |
-| **Predictor Assessment** | — | Transparency into which variables drive the score and which are noise |
+| **Precedent** | — | What NIFTY did after the days read in each band, against all days over the same history, and whether the band order beats chance. Shown on the Analogs page |
+| **Predictor Assessment** | — | Transparency into which variables follow the valuation anchor, and how closely |
 
 ## Quick Start
 
@@ -67,17 +67,17 @@ no network or credentials.
 ```
 arthagati.py        Streamlit app: ingestion, the engine pipeline, the pages
 config.py           every tunable constant, the predictor profiles and their measurements
-validation.py       the held-out signal validation (holdout, random markets, the PE ratio to beat)
+validation.py       the signal validation (every scored day, random markets, the PE ratio to beat)
 random_market.py    the null both tests share: markets nothing predicts, drawn from NIFTY's own returns
 chance.py           those markets' results for each profile, measured ahead and shipped (chance.npz)
-precedent.py        what followed each mood band, and whether the band order held out of sample
+precedent.py        what followed each mood band, and whether the band order beats chance
 core/               the family console (logger_config.py) and Anumaan's engine (anumaan.py)
 ui/                 theme.css + theme.py (the family design system), components,
                     signals, the Anumaan pane, format
 ui/tabs/            one module per page and panel: landing, mood, analogs, drivers,
                     validation, configuration, and the panels they share
 static/fonts/       the two typefaces, served by the app
-tools/              measure_chance.py, which rewrites chance.npz
+tools/              measure_chance.py, which rewrites chance.npz, and measure_power.py, what the test can find
 tests/              causality, determinism, loading, the verdict, the tape (pytest)
 docs/               the guide and the product vision
 ```
@@ -99,7 +99,7 @@ panel, a table, a chart or a number reads the same in each.
 |---|---|
 | [**Tattva**](https://github.com/thebullishvalue/Tattva) | Cross-asset fair value, with a call only where its own record supports one |
 | [**Nishkarsh**](https://github.com/thebullishvalue/Nishkarsh) | Nifty 50 inference: a top-down forecast and bottom-up breadth, read as one |
-| **Arthagati** · *this repository* | Valuation-anchored market sentiment, tested on data it never saw |
+| **Arthagati** · *this repository* | Valuation-anchored market sentiment, tested against chance |
 | [**Vyapti**](https://github.com/thebullishvalue/Vyapti) | Market breadth: where participation stands, which way it moves, and what that has meant |
 | [**Aarambh**](https://github.com/thebullishvalue/Aarambh) | Fair value for the NIFTY 50 PE, how unusual the gap is, and what that has been worth |
 | [**Pragyam**](https://github.com/thebullishvalue/Pragyam) | Portfolio curation that spreads risk rather than predicting returns |

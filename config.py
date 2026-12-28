@@ -23,7 +23,7 @@ from __future__ import annotations
 # IDENTITY — single source of truth for every version string in the repo
 # ══════════════════════════════════════════════════════════════════════════════
 
-VERSION      = "v2.24.0"
+VERSION      = "v2.25.0"
 PRODUCT_NAME = "Arthagati"
 COMPANY      = "@thebullishvalue"
 
@@ -53,17 +53,13 @@ EXPECTED_COLUMNS: list[str] = [
 # NIFTY returns on the DEVELOPMENT window only (2006-2021). The holdout
 # (2021-2026) played no part in the choice.
 #
-#   development rho:  previous 12 +0.189  ->  selected 4 +0.334
-#   holdout rho:      previous 12 +0.444  ->  selected 4 +0.538  (Aug 2026)
-#
 # All four are rate and liquidity variables. The breadth family — AD_RATIO,
 # REL_AD_RATIO, REL_BREADTH, BREADTH, COUNT — ranked at the bottom of the
 # univariate screen (rho +0.10 to +0.14 against +0.29 for SPREAD_02Y) and a
 # breadth-only engine scored lowest of every set on the holdout.
 #
-# Honest caveat: most of the development improvement did not transfer. Against
-# markets nothing predicts (random_market.py) no set's holdout edge is
-# established, −PE's included, and none beats −PE (see PREDICTOR_PROFILES).
+# Honest caveat: on every scored day it beats chance at p 0.049, but most of those are the
+# days it was chosen on, so that is not a clean pass (see PREDICTOR_PROFILES).
 DEPENDENT_VARS: list[str] = [
     'SPREAD_02Y',        # India 2Y minus US 2Y — cross-market policy spread
     'US_TERM_SPREAD',    # US 10Y - 2Y, derived in load_data()
@@ -151,14 +147,30 @@ DATA_TTL         = 3600   # Streamlit cache TTL for the Google Sheets fetch (sec
 CORR_MIN_WARMUP       = 252   # warm-up length; scores before this are flagged
 CORR_REBALANCE_PERIOD = 63    # expanding-window rebalance interval (≈quarterly)
 
-# Regime diagnostics. Hurst on a smoothed sentiment index sits far above the
-# 0.5 random-walk boundary (empirically ~84% of observations), so a fixed
-# theoretical threshold collapses the four-quadrant scheme into one label.
-# Both axes are therefore split at their own EXPANDING median — causal, and
-# self-calibrating to the series. Labels are relative, not absolute.
-REGIME_WINDOW       = 90    # Hurst / entropy lookback (trading days)
-REGIME_MIN_HISTORY  = 252   # observations before adaptive thresholds engage
-REGIME_SMOOTH       = 10    # smoothing applied to both axes before classification
+# How fast the score returns to its usual level: it is regressed on itself this many sessions
+# earlier. On the reference sheet the path it draws was closer than a one-session fit's at 60.
+REVERSION_LAG       = 60
+REVERSION_MIN_PAIRS = 250   # pairs before a half-life is given
+
+# ══════════════════════════════════════════════════════════════════════════════
+# THE SHEET'S KNOWN FAULTS
+# ══════════════════════════════════════════════════════════════════════════════
+
+# The day PE went from standalone to consolidated earnings, and the size the step must have
+# to be recognised as that (0.830 on the reference sheet). See _pe_break().
+PE_BREAK_DATE  = '2021-03-31'
+PE_BREAK_RANGE = (0.70, 0.93)
+
+# Implied earnings (NIFTY / PE) moving more than this in a day is worth a second look.
+MAX_EARNINGS_JUMP = 0.05
+
+# Dated by the US day, which ends after NSE's: used a session late. See known_at_close().
+US_RATE_COLUMNS: tuple[str, ...] = ('US02Y', 'US10Y', 'US30Y', 'US_FED')
+# Sheet columns with a US rate in them, and its sign there.
+US_RATE_SPREADS: dict[str, tuple[int, str]] = {
+    'SPREAD_02Y': (-1, 'US02Y'), 'YIELD_SPREAD': (-1, 'US10Y'),
+    'SPREAD_30Y': (-1, 'US30Y'), 'RATE_SPREAD': (-1, 'US_FED'),
+}
 
 # ══════════════════════════════════════════════════════════════════════════════
 # WAVETREND
@@ -207,7 +219,7 @@ ANUMAAN_ETA   = 0.02    # learning speed of the widths
 # DISPLAY
 # ══════════════════════════════════════════════════════════════════════════════
 
-OU_PROJ_SESSIONS = 60    # longest OU path drawn, in SESSIONS: theta is estimated per session
+OU_PROJ_SESSIONS = 60    # longest reversion path drawn, in SESSIONS
 STALE_DATA_DAYS = 4      # calendar-day age before the staleness banner fires
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -219,6 +231,7 @@ STALE_DATA_DAYS = 4      # calendar-day age before the staleness banner fires
 # (see PROFILE_MEASUREMENT_CONTEXT) — they are a RECORD, not a live claim.
 # p-values are the share of random markets that rank at least as well as the
 # sheet does (random_market.py); chance_rho is what those markets average.
+# rho ranks every scored day at once; the holdout figures rank inside blocks of the last quarter.
 # The Validation page re-measures whatever set is actually active.
 #
 # `predictors = None` means "every eligible column in the loaded sheet",
@@ -228,11 +241,11 @@ STALE_DATA_DAYS = 4      # calendar-day age before the staleness banner fires
 PROFILE_MEASUREMENT_CONTEXT: dict = {
     "sheet":         "NIFTY · reference sheet",
     "rows":          5073,
+    "scored":        4821,
     "span":          "08 Jun 2006 to 24 Dec 2026",
     "holdout":       "from 11 Nov 2021 (1,268 rows)",
     "validated_on":  "+20D, +60D, +125D",
-    "descriptive":   "+250D — outside the verdict",
-    "baseline_rho":  0.6042,   # -PE alone, no engine, same days
+    "baseline_rho":  0.1397,   # -PE alone, no engine, same days
     "measured_date": "24 Dec 2026",
     "markets":       1000,
 }
@@ -243,18 +256,19 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "blurb":       "The anchor with no predictors: the same engine reading PE and Earnings Yield alone. The default, and the baseline to hold the other sets against.",
         "predictors":  [],
         "measured": {
-            "n":            0,
-            "dev_rho":      0.1170,
-            "dev_p":        0.630,
-            "holdout_rho":  0.4568,
-            "chance_rho":   0.3808,
-            "p_value":      0.274,
-            "verdict":      "Not Established",
-            "per_horizon":  {20: 0.386, 60: 0.549, 125: 0.435, 250: 0.351},
+            "n":              0,
+            "rho":            0.0564,
+            "chance_rho":     0.0003,
+            "p_value":        0.2947,
+            "holdout_rho":    0.5247,
+            "holdout_chance": 0.386,
+            "holdout_p":      0.0899,
+            "verdict":        "Not Established",
         },
     },
     "measured": {
         "label":       "Measured",
+        "picked":      True,      # columns chosen by how they ranked returns on this sheet: its own p flatters it
         "blurb":       "Chosen by measurement: greedy forward selection on 2006–2021 alone. Rate and liquidity variables only.",
         "predictors":  [
             "SPREAD_02Y",
@@ -263,14 +277,14 @@ PREDICTOR_PROFILES: dict[str, dict] = {
             "US02Y",
         ],
         "measured": {
-            "n":            4,
-            "dev_rho":      0.2529,
-            "dev_p":        0.111,
-            "holdout_rho":  0.4547,
-            "chance_rho":   0.3108,
-            "p_value":      0.121,
-            "verdict":      "Not Established",
-            "per_horizon":  {20: 0.371, 60: 0.545, 125: 0.448, 250: 0.43},
+            "n":              4,
+            "rho":            0.1718,
+            "chance_rho":     0.0035,
+            "p_value":        0.049,
+            "holdout_rho":    0.4791,
+            "holdout_chance": 0.3168,
+            "holdout_p":      0.0789,
+            "verdict":        "Not a Clean Pass",
         },
     },
     "rates": {
@@ -287,14 +301,14 @@ PREDICTOR_PROFILES: dict[str, dict] = {
             "REPO",
         ],
         "measured": {
-            "n":            8,
-            "dev_rho":      0.2212,
-            "dev_p":        0.200,
-            "holdout_rho":  0.4080,
-            "chance_rho":   0.3314,
-            "p_value":      0.288,
-            "verdict":      "Not Established",
-            "per_horizon":  {20: 0.338, 60: 0.48, 125: 0.407, 250: 0.344},
+            "n":              8,
+            "rho":            0.1281,
+            "chance_rho":     0.0018,
+            "p_value":        0.1049,
+            "holdout_rho":    0.4476,
+            "holdout_chance": 0.3369,
+            "holdout_p":      0.1918,
+            "verdict":        "Not Established",
         },
     },
     "broad": {
@@ -302,14 +316,14 @@ PREDICTOR_PROFILES: dict[str, dict] = {
         "blurb":       "Every eligible column in the sheet. Maximum coverage, most dilution — the engine normalises weights, so weak predictors take weight from strong ones.",
         "predictors":  None,  # resolved at runtime: all eligible columns
         "measured": {
-            "n":            37,
-            "dev_rho":      0.1712,
-            "dev_p":        0.425,
-            "holdout_rho":  0.4656,
-            "chance_rho":   0.3718,
-            "p_value":      0.219,
-            "verdict":      "Not Established",
-            "per_horizon":  {20: 0.371, 60: 0.569, 125: 0.457, 250: 0.43},
+            "n":              37,
+            "rho":            0.0878,
+            "chance_rho":     0.0028,
+            "p_value":        0.1998,
+            "holdout_rho":    0.479,
+            "holdout_chance": 0.3758,
+            "holdout_p":      0.1888,
+            "verdict":        "Not Established",
         },
     },
     "valuation": {
@@ -323,14 +337,14 @@ PREDICTOR_PROFILES: dict[str, dict] = {
             "IN_REAL_Y",
         ],
         "measured": {
-            "n":            5,
-            "dev_rho":      0.1068,
-            "dev_p":        0.737,
-            "holdout_rho":  0.4878,
-            "chance_rho":   0.3976,
-            "p_value":      0.214,
-            "verdict":      "Not Established",
-            "per_horizon":  {20: 0.421, 60: 0.607, 125: 0.434, 250: 0.515},
+            "n":              5,
+            "rho":            0.0688,
+            "chance_rho":     0.0029,
+            "p_value":        0.2637,
+            "holdout_rho":    0.5386,
+            "holdout_chance": 0.4005,
+            "holdout_p":      0.0919,
+            "verdict":        "Not Established",
         },
     },
     "legacy_29": {
@@ -351,14 +365,14 @@ PREDICTOR_PROFILES: dict[str, dict] = {
             "NIFTY50_PB",
         ],
         "measured": {
-            "n":            12,
-            "dev_rho":      0.1272,
-            "dev_p":        0.637,
-            "holdout_rho":  0.4828,
-            "chance_rho":   0.3843,
-            "p_value":      0.197,
-            "verdict":      "Not Established",
-            "per_horizon":  {20: 0.39, 60: 0.585, 125: 0.473, 250: 0.519},
+            "n":              12,
+            "rho":            0.0739,
+            "chance_rho":     0.0016,
+            "p_value":        0.2498,
+            "holdout_rho":    0.4978,
+            "holdout_chance": 0.3872,
+            "holdout_p":      0.1618,
+            "verdict":        "Not Established",
         },
     },
     "classic_28": {
@@ -381,31 +395,32 @@ PREDICTOR_PROFILES: dict[str, dict] = {
             "NIFTY50_PB",
         ],
         "measured": {
-            "n":            14,
-            "dev_rho":      0.1483,
-            "dev_p":        0.535,
-            "holdout_rho":  0.4588,
-            "chance_rho":   0.3792,
-            "p_value":      0.266,
-            "verdict":      "Not Established",
-            "per_horizon":  {20: 0.353, 60: 0.556, 125: 0.468, 250: 0.479},
+            "n":              14,
+            "rho":            0.0739,
+            "chance_rho":     0.0019,
+            "p_value":        0.2537,
+            "holdout_rho":    0.4621,
+            "holdout_chance": 0.3806,
+            "holdout_p":      0.2567,
+            "verdict":        "Not Established",
         },
     },
     "minimal": {
         "label":       "Minimal",
+        "picked":      True,      # columns chosen by how they ranked returns on this sheet: its own p flatters it
         "blurb":       "The single strongest predictor from the univariate screen. Closest to the pure PE anchor.",
         "predictors":  [
             "SPREAD_02Y",
         ],
         "measured": {
-            "n":            1,
-            "dev_rho":      0.2335,
-            "dev_p":        0.092,
-            "holdout_rho":  0.3701,
-            "chance_rho":   0.2439,
-            "p_value":      0.146,
-            "verdict":      "Not Established",
-            "per_horizon":  {20: 0.271, 60: 0.444, 125: 0.395, 250: 0.296},
+            "n":              1,
+            "rho":            0.0813,
+            "chance_rho":     0.0066,
+            "p_value":        0.2188,
+            "holdout_rho":    0.3529,
+            "holdout_chance": 0.2466,
+            "holdout_p":      0.1958,
+            "verdict":        "Not Established",
         },
     },
     "breadth": {
@@ -420,14 +435,14 @@ PREDICTOR_PROFILES: dict[str, dict] = {
             "A/(A+D)",
         ],
         "measured": {
-            "n":            6,
-            "dev_rho":      0.0981,
-            "dev_p":        0.612,
-            "holdout_rho":  0.2745,
-            "chance_rho":   0.2315,
-            "p_value":      0.351,
-            "verdict":      "Not Established",
-            "per_horizon":  {20: 0.243, 60: 0.342, 125: 0.238, 250: 0.297},
+            "n":              6,
+            "rho":            0.0532,
+            "chance_rho":     -0.0001,
+            "p_value":        0.2717,
+            "holdout_rho":    0.3189,
+            "holdout_chance": 0.2198,
+            "holdout_p":      0.1459,
+            "verdict":        "Not Established",
         },
     },
 }

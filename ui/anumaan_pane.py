@@ -309,12 +309,17 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
     """The script's table, as the page's KPI strip: the cone, the touch levels,
     this series' record of both, risk, and trend."""
     from core.anumaan import record
+    from precedent import BANDS, band_index
 
     an_all = columns_of(mood_df)
     last = an_all.iloc[-1]
     m0 = float(mood_df["Mood_Score"].iloc[-1])
     rec = record(an_all)
     rec_w = record(columns_of(window_df))
+    # The same record, by the band the score was in when each forecast was made.
+    made_in = band_index(mood_df["Mood_Score"].to_numpy(dtype=float))
+    made_in = np.r_[np.full(min(H, len(made_in)), -1), made_in[:-H]]
+    by_band = " · ".join(f"{name} {_pct(record(an_all[made_in == k])['cover'])}" for k, name in enumerate(BANDS))
     words = reading_words(last)
     sH = float(last["sH"])
     if not np.isfinite(sH):
@@ -333,7 +338,8 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
          "color_class": "neutral", "icon": "target",
          "tooltip": f"The cone is m ± q · σ · √{H}. q is learned: every forecast made "
                     f"{H} sessions ago is settled, a miss widens it and a hit narrows it until the score "
-                    f"lands inside {cover:.0f}% of the time on this series. It is a range, not a target."},
+                    f"lands inside {cover:.0f}% of the time. It learns apart for each band, risk regime and trend, "
+                    f"and for each side, so it leans the way the score usually drifts. A range, not a target."},
         {"label": f"Touch levels · {touch:.0f}%",
          "value": f"{fmt.num(tlo, 1, signed=True)} / {fmt.num(thi, 1, signed=True)}",
          "subtext": f"Upper / lower on the mood axis, each reached within {H} sessions "
@@ -348,8 +354,9 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
                     f"{_pct(rec['touch_hi'])}, "
                     f"target {touch:.0f}% · {rec['n']:,} settled forecasts",
          "color_class": "warning" if off else "neutral", "icon": "check-circle",
-         "tooltip": f"This series' own record: how often the cone held and how often the upper and "
-                    f"lower touch were reached. Last 250 forecasts: cone {_pct(rec_recent)}. In the chart's window: "
+         "tooltip": f"The width is adjusted after every miss until this comes out near {cover:.0f}%, so it would on "
+                    f"any series. What can go wrong is where it holds. By the band the forecast was made in: "
+                    f"{by_band}. Last 250 forecasts: cone {_pct(rec_recent)}. In the chart's window: "
                     f"cone {_pct(rec_w['cover'])} over {rec_w['n']:,}. Amber when the cone is more than "
                     f"3 points off its target."},
         {"label": "Risk", "value": f"±{sH:.1f} pts",

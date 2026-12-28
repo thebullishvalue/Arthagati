@@ -38,19 +38,11 @@ from pathlib import Path
 
 import streamlit as st
 
-SANSKRIT = "अर्थगति"
 
 # ── The dark ramp, as Python ────────────────────────────────────────────────
 # Mirrors the :root block in theme.css. Plotly cannot read CSS custom
 # properties, so the palette has to exist twice; these are the authoritative
 # Python copies and `_PALETTE_RGB` below is what chart code resolves through.
-COLOR_ACCENT = "#9DBDF9"   # Blue: interactive / primary, and information
-COLOR_GREEN  = "#5CDDBB"   # long / positive
-COLOR_RED    = "#F4A39C"   # short / negative
-COLOR_AMBER  = "#F0C766"   # caution ONLY — never brand
-COLOR_CYAN   = COLOR_ACCENT
-COLOR_PURPLE = "#BDB2EE"   # a spare chart line, no meaning
-COLOR_SLATE  = "#B0B9C6"   # neutral / muted
 
 _PALETTE_RGB: dict[str, tuple[int, int, int]] = {
     "emerald": (92, 221, 187),
@@ -256,7 +248,7 @@ def _chart_theme() -> dict:
 
 # ── Theme-aware CHART palette ───────────────────────────────────────────────
 # `_PALETTE_RGB` above is a single palette tuned for the dark ground, and
-# the tab files imported its COLOR_* constants BY VALUE at module load. That is
+# the tab files used to import its colours BY VALUE at module load. That is
 # why Paper mode only half-worked: the chrome flipped to a white ground while
 # every line, bar and marker kept the colour it had been given for graphite —
 # a #2CA36B green that clears 5.9:1 on #0F1217 manages 2.6:1 on white, so
@@ -285,7 +277,7 @@ def _palette() -> dict:
 def chart_color(name: str) -> str:
     """A semantic chart colour for the ACTIVE theme, as ``#RRGGBB``.
 
-    The one way a tab names a colour. Use it in place of the ``COLOR_*``
+    The one way a tab names a colour. Use it in place of module-level
     constants, which are bound at import time and therefore cannot flip.
     """
     r, g, b = _palette()[name]
@@ -470,7 +462,7 @@ def chart_layout(
         # Colourway: any trace that does not name a colour draws from the app's
         # own semantic ramp instead of Plotly's default D3 category-10 (the
         # orange/purple/brown sequence that reads as a different product).
-        # Resolved per render, not from the import-time COLOR_* constants, so
+        # Resolved per render, not at import, so
         # an unnamed trace follows the active theme like every named one.
         colorway=[chart_color(n) for n in
                   ("accent", "violet", "slate", "amber", "emerald", "rose")],
@@ -1041,12 +1033,6 @@ def progress_bar(slot, pct: int, label: str, sub: str = "") -> None:
         f'</div>',
         unsafe_allow_html=True,
     )
-
-
-def apply_chart_theme(fig) -> None:
-    """Apply the active appearance to a Plotly figure (mutates in place)."""
-    fig.update_layout(**chart_layout())
-    style_axes(fig)
 
 
 # ── Hover numbers Plotly would print raw ─────────────────────────────────────

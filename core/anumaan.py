@@ -31,6 +31,10 @@ WHAT CHANGES, AND WHY
       reach within H bars one time in five, settled on the lowest and highest
       score of those bars (the score has no intrabar range either). Nothing is
       held, so nothing is stopped out.
+    · The widths also learn by the score's own band (``states``). A score far
+      from its usual level tends back to it, which a price does not, so a cone
+      learned without the band sat too high when the score was high: 17% of
+      misses fell below it and 3% above, where 10% and 10% were asked.
     · Not carried over: the exposure dial and its proof (there is no position
       in a score), the ledger and the pull-back marks (each was measured on
       forward PRICE returns of stocks, a claim that does not transfer to a
@@ -132,13 +136,15 @@ def run(
     eta: float = 0.02,
     adapt_risk: bool = True,
     adapt_trend: bool = True,
+    states=None,
 ) -> pd.DataFrame:
     """Every series the pane and the mood chart draw, one row per input row.
 
     mood: the Mood Score, oldest first. H: the horizon in bars. cover: the
     cone's coverage in percent. touch: the touch levels' probability in
     percent. eta, adapt_risk, adapt_trend: the script's learning speed and its
-    two "Adapt cone to …" switches.
+    two "Adapt cone to …" switches. states: a third term for the widths, 0, 1 or
+    2 per row (the app gives the score's band); None leaves the script's two.
 
     The frame's ``attrs["record"]`` carries the calibration measured on the
     whole series (see ``record``).
@@ -171,22 +177,26 @@ def run(
         trRaw = np.where(T > 0.5, 2, np.where(T < -0.5, 0, 1)).astype(int)
     trs = trRaw if adapt_trend else np.ones(n, dtype=int)
 
+    bs = np.ones(n, dtype=int) if states is None else np.asarray(states, dtype=int)
+    by_state = 0.0 if states is None else 1.0
+
     # ── 2 · THE CONE, THE TOUCH LEVELS AND THE LADDER · LEARNED WIDTHS ─────
-    # A width holds six numbers in logs: [0..2] by risk regime, [3..5] by trend.
+    # A width holds nine numbers in logs: [0..2] by risk regime, [3..5] by trend, [6..8] by state.
     aTail = (1.0 - cover / 100.0) / 2.0
     pTch = touch / 100.0
     zInit = math.log(_inv_norm(1.0 - aTail))
     sInit = math.log(_inv_norm(1.0 - pTch / 2.0))   # a Brownian path touches −b with probability 2·Φ(−b)
 
     def w_new(b0):
-        return [b0, b0, b0, 0.0, 0.0, 0.0]
+        return [b0, b0, b0] + [0.0] * 6
 
-    def f_q(a, rg, tr):
-        return math.exp(a[rg] + a[3 + tr])
+    def f_q(a, rg, tr, st):
+        return math.exp(a[rg] + a[3 + tr] + a[6 + st])
 
-    def f_step(a, rg, tr, e):
+    def f_step(a, rg, tr, st, e):
         a[rg] += e
         a[3 + tr] += e if adapt_trend else 0.0
+        a[6 + st] += e * by_state
 
     RG = [max(2, H // 2), H, 2 * H, 4 * H]
     NR = len(RG)
@@ -219,21 +229,21 @@ def run(
             BU[i][t], BD[i][t] = quP, qdP
             if not math.isnan(uu) and not math.isnan(quP):
                 up, dn = uu > quP, uu < -qdP
-                f_step(wU[i], reg[t - j], trs[t - j], eta * ((1.0 if up else 0.0) - aTail))
-                f_step(wD[i], reg[t - j], trs[t - j], eta * ((1.0 if dn else 0.0) - aTail))
+                f_step(wU[i], reg[t - j], trs[t - j], bs[t - j], eta * ((1.0 if up else 0.0) - aTail))
+                f_step(wD[i], reg[t - j], trs[t - j], bs[t - j], eta * ((1.0 if dn else 0.0) - aTail))
                 OK[i][t], MU[i][t], MD[i][t] = True, up, dn
                 X[i][t] = uu / quP if uu >= 0.0 else uu / qdP
             if not math.isnan(sig[t]):
-                QU[i][t] = f_q(wU[i], reg[t], trs[t])
-                QD[i][t] = f_q(wD[i], reg[t], trs[t])
+                QU[i][t] = f_q(wU[i], reg[t], trs[t], bs[t])
+                QD[i][t] = f_q(wD[i], reg[t], trs[t], bs[t])
         if OK[1][t]:                                  # the pane's own rung has settled: so have the touch levels
             mS[t] = pS[t] < -qS[t - H]                # na comparisons are false
             mR[t] = pR[t] > qR[t - H]
-            f_step(wS, reg[t - H], trs[t - H], eta * ((1.0 if mS[t] else 0.0) - pTch))
-            f_step(wR, reg[t - H], trs[t - H], eta * ((1.0 if mR[t] else 0.0) - pTch))
+            f_step(wS, reg[t - H], trs[t - H], bs[t - H], eta * ((1.0 if mS[t] else 0.0) - pTch))
+            f_step(wR, reg[t - H], trs[t - H], bs[t - H], eta * ((1.0 if mR[t] else 0.0) - pTch))
         if not math.isnan(sig[t]):
-            qS[t] = f_q(wS, reg[t], trs[t])
-            qR[t] = f_q(wR, reg[t], trs[t])
+            qS[t] = f_q(wS, reg[t], trs[t], bs[t])
+            qR[t] = f_q(wR, reg[t], trs[t], bs[t])
 
     settled = OK[1]
     ladOk = OK.all(axis=0)

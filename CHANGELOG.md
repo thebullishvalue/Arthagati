@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.25.0] — 2026-12-28
+Every score moves in this release. All nine profiles were measured again.
+### Fixed
+- **PE before 31 March 2021 is on the same earnings as PE after it.** NSE switched from standalone to consolidated earnings that
+  day, and the 16% step read as a cheap market. No score before that day changes.
+- **US rates are used a session late.** They are dated by the US day, which ends after NSE's.
+- **WaveTrend shows every crossover in the window.** The first 32 rows of each window were dropped as warm-up; 6M showed 6 of 10.
+- **A PE of zero, below zero or not yet entered** is worked out from the close and the last known earnings, and a notice says so.
+  A newest row whose earnings jump more than 5% in a day is pointed out.
+- **Changing the model or refreshing no longer makes every other visitor's session compute again.**
+### Changed
+- **Validation and Analogs test every scored day.** The holdout test would have found an effect of 20% a year 13% of the time;
+  this one finds it 78% of the time. The page says what it can miss. The holdout is still shown.
+- **A set whose columns were picked cannot pass cleanly.** Measured beats chance at p 0.049 on days it was chosen from, and reads
+  *Not a Clean Pass*. No profile has an established edge.
+- **A predictor weighs as much as it follows PE.** The entropy penalty is gone: it favoured columns that hardly ever change.
+- **Anumaan's cone also learns by band**, so it leans the way the score drifts. Its Record card says what the 80% does and does not show.
+- **The half-life and the dotted path** are measured on the score 60 sessions apart, and step in NSE sessions.
+### Removed
+- **Regime, Hurst and Market Entropy.** They could not be told from a shuffled score. Score Behaviour takes their place: half-life,
+  the level the score returns to, the filtered score, and its five-year average beside the whole history's.
+
+---
+
 ## [v2.24.0] — 2026-12-28
 ### Added
 - **The terminal says what was done with the app**, one line for each thing, always in the same columns: time, session, page,

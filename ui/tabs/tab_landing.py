@@ -78,7 +78,7 @@ _SYSTEM_PANELS = (
     ("mood", "MOOD", "The claim · valuation",
      "Scores where the market sits against its own recent history, anchored to the PE "
      "ratio and Earnings Yield, through five causal layers: decay-weighted rank "
-     "correlation, an entropy penalty on noisy inputs, a decay-weighted percentile, an "
+     "correlation, weights that follow it, a decay-weighted percentile, an "
      "Ornstein-Uhlenbeck fit, and a Kalman filter. It moves AGAINST recent price by "
      "construction — cheap scores high — so a falling score during a rally is the "
      "instrument working, not failing.",
@@ -89,8 +89,8 @@ _SYSTEM_PANELS = (
     ("anumaan", "ANUMAAN", "The range · learned cone",
      "anumaan.pine on the Mood Score. It forecasts how far the score can move over "
      f"the next {ANUMAAN_H} sessions as an {ANUMAAN_COVER:.0f}% cone, learns the cone's "
-     "width from its own misses rather than assuming it, and keeps the record of how "
-     "often the score landed inside. It does not call direction: the cone is a range, "
+     "width from its own misses rather than assuming it, and shows where that has held "
+     "and where it has not. It does not call direction: the cone is a range, "
      "and the surprise against it is measured, not predicted.",
      (("Horizon", f"{ANUMAAN_H} sessions"),
       ("Cone", f"{ANUMAAN_COVER:.0f}%, widths learned from misses"),
@@ -99,10 +99,10 @@ _SYSTEM_PANELS = (
     ("precedent", "PRECEDENT", "The record · what each band was followed by",
      "Sorts every past day into the band the score was read in on that day and reports what NIFTY did "
      "next, by band, beside all days over the same history. The labels claim an order, Bullish ahead of "
-     "Bearish, and the page tests it before the holdout and on it, and against markets nothing predicts. "
+     "Bearish, and the page tests it against markets nothing predicts. "
      "It reports the order, not a forecast: the level of any band's return moves with the era.",
      (("Bands", f"±{MOOD_BAND_INNER}, as read on the day"),
-      ("Test", "Holdout · random markets"),
+      ("Test", "All scored days · random markets"),
       ("Episodes", f"Breaks under {EPISODE_GAP} sessions bridged"))),
 )
 
@@ -116,18 +116,18 @@ _OUTCOMES = (
     ("A valuation reading",
      "Where the market sits against its own recent history, in fixed bands so that "
      "\u201cbullish\u201d means the same thing on every date, with a learned cone "
-     "beside it that says how far the score can move, and how often that has held."),
+     "beside it that says how far the score can move."),
     ("A test of the edge",
-     "Holdout Spearman rho against the same engine run on markets nothing predicts, and "
+     "The score's rank correlation with NIFTY's next returns, against the same engine run on markets nothing predicts, and "
      "against the negated PE ratio, with no engine at all. The verdict turns on both, and "
-     "says so when chance or PE does as well."),
+     "says so when chance or PE does as well, and how large an effect it could miss."),
     ("A measured precedent",
      "What NIFTY did after each band, beside all days over the same history, with the "
-     "record of whether the bands' order held out of sample. The order is the claim; "
+     "result of testing the bands' order against chance. The order is the claim; "
      "the level moves with the era, and the page says so."),
     ("The evidence",
-     "Every selectable predictor's correlation, entropy and coverage, ranked by the "
-     "same quality shape the engine weights with, and the columns it will not take, "
+     "Every selectable predictor's correlation and coverage, ranked as the engine "
+     "weights them, and the columns it will not take, "
      "with the reason."),
 )
 
@@ -156,8 +156,8 @@ def render_landing_page(version: str, sheet_configured: bool) -> None:
     st.markdown(
         """<div class="lede">
   <div class="lede-claim">One score prices market sentiment against its own
-    history, a learned cone says how far it can move, and a held-out test says
-    whether the score has ever been worth anything.</div>
+    history, a learned cone says how far it can move, and a test against chance
+    says whether NIFTY's returns have followed it.</div>
   <div class="lede-cta">Press <strong>Run Analysis</strong> in the rail.</div>
 </div>""",
         unsafe_allow_html=True,
@@ -198,14 +198,14 @@ def render_landing_page(version: str, sheet_configured: bool) -> None:
     render_section_header(
         "Inputs & Scope",
         f"Measured on the reference sheet {ctx['measured_date']}: {ctx['rows']:,} rows "
-        f"spanning {ctx['span']}, holdout {ctx['holdout']}, validated on "
+        f"spanning {ctx['span']}, tested on "
         f"{ctx['validated_on']} against {ctx['markets']:,} random markets.",
         icon="database",
     )
     render_kpi_strip(
         [
             {"label": "Predictor Profiles", "value": str(len(PREDICTOR_PROFILES)),
-             "subtext": "Each carrying the out-of-sample correlation it actually "
+             "subtext": "Each carrying the rank correlation it "
                         "achieved on the reference sheet, alongside the no-engine "
                         "baseline it has to beat"},
             {"label": "Default Profile", "value": PREDICTOR_PROFILES[DEFAULT_PROFILE]["label"],

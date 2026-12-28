@@ -24,13 +24,26 @@ def test_deterministic(run, sheet, mood):
     pd.testing.assert_frame_equal(run(sheet), mood)
 
 
-def test_regime_cards_agree_with_the_label(mood):
-    known = mood[mood["Regime"] != "Unknown"]
-    assert len(known)
-    persistent = known["Hurst_Level"] > known["Hurst_Median"]
-    assert (persistent == known["Regime"].isin(["Trending", "Volatile Trend"])).all()
-    ordered = known["Entropy_Level"] < known["Entropy_Median"]
-    assert (ordered == known["Regime"].isin(["Trending", "Mean-Reverting"])).all()
+def test_the_half_life_is_the_one_the_score_has(app):
+    """A score that keeps half its distance over 80 sessions, with daily noise on top, reads about 80."""
+    rng = np.random.default_rng(2)
+    keep, x = 0.5 ** (1 / 80), np.zeros(20_000)
+    for i in range(1, len(x)):
+        x[i] = keep * x[i - 1] + rng.normal()
+    score = 5 + 3 * (x + rng.normal(0, 2, len(x)))
+    half_life, centre = app.reversion_fit(score, np.arange(len(x)) >= 252)
+    # The noise is lost in full at once, so some of the distance goes with it: a little under 80.
+    assert 60 < half_life[-1] < 95 and abs(centre[-1] - score.mean()) < 3
+    assert np.isnan(half_life[:252 + app.REVERSION_LAG + app.REVERSION_MIN_PAIRS - 1]).all()
+
+
+def test_us_rates_are_used_a_session_late(app, sheet):
+    df = app.parse_sheet(sheet.to_csv(index=False))
+    late = app.known_at_close(df)
+    assert (late["US02Y"].iloc[1:].to_numpy() == df["US02Y"].iloc[:-1].to_numpy()).all()
+    ok = late.iloc[1:]
+    assert np.allclose(ok["SPREAD_02Y"], ok["IN02Y"] - ok["US02Y"]) and np.allclose(ok["US_TERM_SPREAD"], ok["US10Y"] - ok["US02Y"])
+    pd.testing.assert_frame_equal(late[["DATE", "NIFTY", "NIFTY50_PE", "IN02Y"]], df[["DATE", "NIFTY", "NIFTY50_PE", "IN02Y"]])
 
 
 @pytest.mark.parametrize("columns", [[], ["SPREAD_02Y", "CRR", "LATE", "NIFTY50_PB", "NIFTY50_DY"]])

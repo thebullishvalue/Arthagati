@@ -48,6 +48,7 @@ for attempt in boot.attempts():
         from core.logger_config import console, generate_run_id, capture_library_output
         from core import anumaan as anumaan_engine
         import chance
+        import precedent
         import random_market
         from ui.theme import (
             inject_css, one_stays,
@@ -98,9 +99,13 @@ for attempt in boot.attempts():
             DATA_TTL,
             CORR_MIN_WARMUP,
             CORR_REBALANCE_PERIOD,
-            REGIME_WINDOW,
-            REGIME_MIN_HISTORY,
-            REGIME_SMOOTH,
+            REVERSION_LAG,
+            REVERSION_MIN_PAIRS,
+            PE_BREAK_DATE,
+            PE_BREAK_RANGE,
+            MAX_EARNINGS_JUMP,
+            US_RATE_COLUMNS,
+            US_RATE_SPREADS,
             WT_CHANNEL_LEN,
             WT_AVERAGE_LEN,
             WT_SIGNAL_LEN,
@@ -259,12 +264,9 @@ def alma(series, window, offset=0.85, sigma=6.0):
 #   ─────────────────────────────────────────────────────────────────────────
 #   exponential_decay_weights       → correlations              → recency weighting
 #   weighted_spearman               → correlations              → robust rank correlation
-#   shannon_entropy                 → variable weighting        → penalize noisy variables
 #   adaptive_percentile             → mood scoring              → decay-weighted CDF
 #   kalman_filter_1d                → mood smoothing            → adaptive noise filtering
-#   rolling_hurst                   → diagnostics (output only) → trending vs reverting
-#   rolling_entropy                 → diagnostics (output only) → market disorder
-#   detect_regime_transitions       → regime diagnostics        → quadrant classification
+#   reversion_fit                   → diagnostics (output only) → half-life and centre
 # ══════════════════════════════════════════════════════════════════════════════
 
 def exponential_decay_weights(n, half_life):
@@ -338,46 +340,6 @@ def weighted_spearman(x, y, weights):
     if denom < 1e-12:
         return 0.0
     return np.clip(cov_xy / denom, -1.0, 1.0)
-
-def shannon_entropy(values, n_bins=20):
-    """
-    Shannon entropy H = -Σ p_i * log₂(p_i), normalized to [0, 1],
-    with Miller-Madow bias correction: H_corrected = H_naive + (k-1)/(2·n·ln2)
-    where k = number of non-empty bins, n = sample size.
-
-    Beirlant et al. (1997) show the naive histogram plug-in estimator is biased
-    by O(k/n); the Miller (1955) correction removes the first-order term.
-
-    Bin count selection: Freedman-Diaconis rule (bin_width = 2·IQR·n^{-1/3}),
-    floored at 5 and capped at n_bins to avoid overfitting on small samples.
-
-    Used in: calculate_historical_mood → _build_weights (Layer 2)
-    """
-    clean = values[np.isfinite(values)]
-    n_obs = len(clean)
-    if n_obs < 5:
-        return 0.5
-    # Freedman-Diaconis bin-width: 2 × IQR × n^{-1/3}
-    q75, q25 = np.percentile(clean, [75, 25])
-    iqr = q75 - q25
-    data_range = clean.max() - clean.min()
-    if iqr > 1e-12 and data_range > 1e-12:
-        fd_width = 2.0 * iqr * (n_obs ** (-1.0 / 3.0))
-        fd_bins = int(np.ceil(data_range / fd_width))
-    else:
-        fd_bins = int(np.sqrt(n_obs))
-    adaptive_bins = max(5, min(n_bins, fd_bins))
-    counts, _ = np.histogram(clean, bins=adaptive_bins)
-    probs = counts / counts.sum()
-    non_empty = probs[probs > 0]
-    if len(non_empty) <= 1:
-        return 0.0
-    h_naive = -np.sum(non_empty * np.log2(non_empty))
-    # Miller-Madow first-order bias correction
-    k = len(non_empty)
-    h_corrected = h_naive + (k - 1) / (2.0 * n_obs * np.log(2))
-    h_max = np.log2(adaptive_bins)
-    return np.clip(h_corrected / h_max, 0.0, 1.0) if h_max > 0 else 0.0
 
 class _FenwickTree:
     """Binary-indexed tree over value ranks, holding decayed observation mass.
@@ -571,228 +533,6 @@ def kalman_filter_1d(
 
     return filtered, variances
 
-def _hurst_dfa(series, max_lag=None):
-    """
-    Hurst exponent via Detrended Fluctuation Analysis (DFA-1).
-    H > 0.5 → persistent (trending), H < 0.5 → anti-persistent (mean-reverting).
-
-    DFA is more robust than R/S for short series and correctly distinguishes
-    long-range dependence from short-range ARMA effects.
-    Reference: Peng et al. (1994), "Mosaic organization of DNA nucleotides."
-               Weron (2002) shows DFA outperforms R/S for n < 256.
-
-    Internal helper for rolling_hurst.
-    """
-    ts = np.asarray(series, dtype=np.float64)
-    ts = ts[np.isfinite(ts)]
-    n = len(ts)
-    if n < 20:
-        return 0.5
-
-    # Integrated profile: cumulative deviation from mean
-    profile = np.cumsum(ts - ts.mean())
-
-    min_scale = 10
-    if max_lag is None:
-        max_lag = min(n // 4, 200)
-    if max_lag <= min_scale:
-        return 0.5
-
-    scales = np.unique(np.logspace(
-        np.log10(min_scale), np.log10(max_lag), num=20,
-    ).astype(int))
-    scales = scales[(scales >= min_scale) & (scales <= max_lag)]
-
-    if len(scales) < 3:
-        return 0.5
-
-    flucts = []
-    for s in scales:
-        n_seg = n // s
-        if n_seg < 4:
-            continue
-        # Non-overlapping segments
-        segments = profile[:n_seg * s].reshape(n_seg, s)
-
-        # Vectorised linear detrend across all segments
-        x = np.arange(s, dtype=np.float64)
-        x_mean = x.mean()
-        x_var = np.sum((x - x_mean) ** 2)
-        if x_var < 1e-12:
-            continue
-
-        seg_means = segments.mean(axis=1, keepdims=True)
-        slopes = np.sum((segments - seg_means) * (x - x_mean), axis=1) / x_var
-        intercepts = seg_means.ravel() - slopes * x_mean
-
-        trends = intercepts[:, None] + slopes[:, None] * x[None, :]
-        residuals = segments - trends
-
-        fluct = np.sqrt(np.mean(residuals ** 2))
-        if fluct > 1e-12:
-            flucts.append((s, fluct))
-
-    if len(flucts) < 3:
-        return 0.5
-
-    log_s = np.log(np.array([f[0] for f in flucts], dtype=np.float64))
-    log_f = np.log(np.array([f[1] for f in flucts], dtype=np.float64))
-
-    valid = np.isfinite(log_s) & np.isfinite(log_f)
-    if valid.sum() < 3:
-        return 0.5
-    log_s, log_f = log_s[valid], log_f[valid]
-    mean_x, mean_y = log_s.mean(), log_f.mean()
-    var_x = np.sum((log_s - mean_x) ** 2)
-    H = np.sum((log_s - mean_x) * (log_f - mean_y)) / var_x if var_x > 1e-12 else 0.5
-    return np.clip(H, 0.01, 0.99)
-
-def rolling_hurst(series, window=90, step=5):
-    """
-    Rolling Hurst exponent via DFA. Computed every `step` points, forward-filled.
-    Uses a sentinel to distinguish "not yet computed" from a legitimate H=0.5 estimate.
-    Used in: calculate_historical_mood → diagnostics output
-    """
-    values = np.asarray(series, dtype=np.float64)
-    n = len(values)
-    _SENTINEL = -1.0  # impossible Hurst value — marks "not yet computed"
-    result = np.full(n, _SENTINEL)
-    for i in range(window, n, step):
-        result[i] = _hurst_dfa(values[i - window:i])
-    # Forward-fill only sentinel gaps (preserves legitimate H=0.5 estimates)
-    for i in range(1, n):
-        if result[i] == _SENTINEL and result[i - 1] != _SENTINEL:
-            result[i] = result[i - 1]
-    # Replace any remaining sentinels (before first computation) with 0.5
-    result[result == _SENTINEL] = 0.5
-    return result
-
-def rolling_entropy(series, window=60, n_bins=15):
-    """
-    Rolling Shannon entropy of a series. Normalized to [0, 1].
-    Used in: calculate_historical_mood → diagnostics output
-    """
-    from numpy.lib.stride_tricks import sliding_window_view
-    
-    values = series.values if hasattr(series, 'values') else np.asarray(series, dtype=np.float64)
-    n = len(values)
-    result = np.full(n, 0.5)
-    if n < 5:
-        return result
-        
-    if n >= window:
-        # sliding_window_view on full array: windows[i] = values[i:i+window]
-        # result[i+window-1] = entropy of values[i:i+window] (aligned to window end)
-        windows = sliding_window_view(values, window)
-        result[window - 1:window - 1 + len(windows)] = [shannon_entropy(w, n_bins) for w in windows]
-
-    for i in range(5, min(window - 1, n)):
-        result[i] = shannon_entropy(values[:i + 1], n_bins)
-        
-    return result
-
-def regime_axes(hurst_values, entropy_values, window: int = REGIME_SMOOTH) -> pd.DataFrame:
-    """The two regime axes, smoothed, and the expanding median each is split at.
-
-    One definition for the quadrant label and for the cards that show its two
-    halves, so a card can never call a day trending that the label calls choppy.
-    Both medians are causal: they use rows up to and including each row.
-    """
-    h = pd.Series(np.asarray(hurst_values, dtype=np.float64)).rolling(window, min_periods=1).mean()
-    s = pd.Series(np.asarray(entropy_values, dtype=np.float64)).rolling(window, min_periods=1).mean()
-    return pd.DataFrame({
-        "Hurst_Level": h, "Hurst_Median": h.expanding(min_periods=1).median(),
-        "Entropy_Level": s, "Entropy_Median": s.expanding(min_periods=1).median(),
-    })
-
-
-def detect_regime_transitions(
-    hurst_values,
-    entropy_values,
-    window: int = REGIME_SMOOTH,
-    min_history: int = REGIME_MIN_HISTORY,
-):
-    """
-    Classify each observation into a Hurst x entropy quadrant.
-
-        High H, Low S  -> Trending
-        High H, High S -> Volatile Trend
-        Low  H, Low S  -> Mean-Reverting
-        Low  H, High S -> Choppy
-
-    Thresholds are ADAPTIVE and CAUSAL.
-
-    Both axes are split at their own *expanding* median rather than at a
-    fixed constant. Two reasons:
-
-      1. The theoretical H = 0.5 random-walk boundary does not apply here.
-         Hurst is measured on the mood score, which is a smoothed composite
-         of percentiles — empirically ~84% of observations sit above 0.5 and
-         the upper quartile pins to the 0.99 clip, so a 0.5 split assigns
-         nearly everything to "trending" and the four quadrants collapse to
-         one. Entropy is similarly compressed (interquartile range ~0.89 to
-         ~0.96).
-
-      2. The previous implementation used the median of the *whole* series,
-         which meant the regime label at time t depended on data from after
-         t. The expanding median uses only observations up to and including
-         t, so labels are reproducible and never revised by future data.
-
-    Labels are therefore RELATIVE: "Trending" means persistent relative to
-    this series' own history, not H > 0.5 in the absolute sense.
-
-    Until ``min_history`` observations are available the classification is
-    withheld ('Unknown') rather than guessed from a handful of points.
-
-    Returns: (array of regime labels, list of transition records)
-    """
-    h = np.asarray(hurst_values, dtype=np.float64)
-    s = np.asarray(entropy_values, dtype=np.float64)
-    n = len(h)
-
-    if n < max(window * 2, 4):
-        return np.full(n, 'Unknown', dtype=object), []
-
-    # Smoothed so single-point jitter doesn't trigger a transition; the
-    # thresholds are causal and self-calibrating.
-    axes = regime_axes(h, s, window)
-    h_arr, h_thresh = axes["Hurst_Level"].to_numpy(), axes["Hurst_Median"].to_numpy()
-    s_arr, s_thresh = axes["Entropy_Level"].to_numpy(), axes["Entropy_Median"].to_numpy()
-
-    trending = h_arr > h_thresh
-    ordered  = s_arr < s_thresh
-
-    regimes = np.where(
-        trending,
-        np.where(ordered, 'Trending', 'Volatile Trend'),
-        np.where(ordered, 'Mean-Reverting', 'Choppy'),
-    ).astype(object)
-
-    # Withhold a verdict until the adaptive thresholds have enough support.
-    warm = min(min_history, n)
-    regimes[:warm] = 'Unknown'
-
-    # Transition records (a change of quadrant between consecutive points).
-    major_pairs = {
-        ('Trending', 'Choppy'), ('Choppy', 'Trending'),
-        ('Trending', 'Mean-Reverting'), ('Mean-Reverting', 'Trending'),
-    }
-    transitions = []
-    for i in range(1, n):
-        prev, curr = regimes[i - 1], regimes[i]
-        if prev == curr or 'Unknown' in (prev, curr):
-            continue
-        transitions.append({
-            'index': i,
-            'from': prev,
-            'to': curr,
-            'major': (prev, curr) in major_pairs,
-            'hurst': float(h_arr[i]),
-            'entropy': float(s_arr[i]),
-        })
-
-    return regimes, transitions
-
 # ══════════════════════════════════════════════════════════════════════════════
 # DATA LOADING
 # ══════════════════════════════════════════════════════════════════════════════
@@ -865,6 +605,39 @@ def _fetch_sheet_csv(max_retries: int = 3) -> str:
     )
 
 
+def _pe_break(df: pd.DataFrame) -> float | None:
+    """What turns PE before NSE's 2021 switch from standalone to consolidated earnings into PE after it.
+
+    On that day the sheet's PE fell 16% with the price down 1%. Left alone, every later day read as cheaper than it was
+    against the years before. The factor is the day's own earnings jump, known at its close, and scaling the whole past by
+    one number leaves each past day's rank, and so its score, as it was. None when the sheet does not show the break.
+    """
+    at = df.index[df['DATE'] == pd.Timestamp(PE_BREAK_DATE)]
+    if len(at) == 0 or at[0] == 0:
+        return None
+    i = int(at[0])
+    earnings = (df['NIFTY'] / df['NIFTY50_PE']).iloc[i - 1:i + 1].to_numpy(dtype=float)
+    factor = earnings[0] / earnings[1]
+    return float(factor) if np.isfinite(factor) and PE_BREAK_RANGE[0] <= factor <= PE_BREAK_RANGE[1] else None
+
+
+def known_at_close(df: pd.DataFrame) -> pd.DataFrame:
+    """The sheet as it could be known when NSE closed: US rates a session late.
+
+    A US yield is dated by the US day, which ends hours after NSE's. Spreads are worked out again from the late rate.
+    The tape keeps the sheet as it is; everything that is scored or tested reads this.
+    """
+    out = df.copy()
+    late = [c for c in US_RATE_COLUMNS if c in out.columns]
+    out[late] = out[late].shift(1)
+    for spread, (sign, rate) in US_RATE_SPREADS.items():
+        if spread in out.columns and rate in out.columns:
+            out[spread] = out[spread] + sign * (out[rate] - df[rate])
+    if 'US10Y' in out.columns and 'US02Y' in out.columns:
+        out['US_TERM_SPREAD'] = out['US10Y'] - out['US02Y']
+    return out
+
+
 def parse_sheet(csv_text: str) -> pd.DataFrame:
     """Turn the sheet's CSV into the frame the engine runs on.
 
@@ -918,20 +691,38 @@ def parse_sheet(csv_text: str) -> pd.DataFrame:
     if not df['NIFTY50_PE'].gt(0).any():
         raise SheetError("The sheet's NIFTY50_PE column is empty, so there is no anchor to score against.")
 
+    # A PE of zero or less is a slip, not a cheap market.
+    df['NIFTY50_PE'] = df['NIFTY50_PE'].where(df['NIFTY50_PE'] > 0)
+    pe_blank = bool(df['NIFTY50_PE'].isna().iloc[-1])
+
     # Forward-fill only, on sorted rows: rates and ratios persist until the next
     # print. A back-fill would leak the future. Series starts stay NaN, and
     # every primitive downstream guards on isfinite. NIFTY has no gaps left.
-    fill = [c for c in non_date_cols if c != 'NIFTY']
+    # PE is not carried but worked out: the price has moved since, the earnings
+    # under it hardly ever have.
+    fill = [c for c in non_date_cols if c not in ('NIFTY', 'NIFTY50_PE', 'NIFTY50_EY')]
     df[fill] = df[fill].ffill()
+    earnings = (df['NIFTY'] / df['NIFTY50_PE']).ffill()
+    df['NIFTY50_PE'] = df['NIFTY50_PE'].fillna(df['NIFTY'] / earnings)
 
     core = ['DATE', 'NIFTY']
     df = df[core + [c for c in df.columns if c not in core]].copy()
 
-    # EY = 100 / PE where the sheet omits it or holds a constant. Unknown where
-    # PE is: a zero would read as the most expensive day in the history.
-    if 'NIFTY50_EY' not in df.columns or df['NIFTY50_EY'].nunique() <= 1:
-        df['NIFTY50_EY'] = 100.0 / df['NIFTY50_PE'].where(df['NIFTY50_PE'] > 0)
-        console.detail("NIFTY50_EY absent or constant — derived from PE (EY = 1/PE × 100)")
+    # What the notice rail says about the newest row (see _pe_notice). Measured before the
+    # splice below, on the figures the sheet itself holds.
+    jump = float(earnings.iloc[-1] / earnings.iloc[-2] - 1.0) if len(df) > 1 else 0.0
+    df.attrs['pe_estimated'] = pe_blank
+    df.attrs['earnings_jump'] = jump if abs(jump) > MAX_EARNINGS_JUMP else 0.0
+
+    factor = _pe_break(df)
+    if factor is not None:
+        before = df['DATE'] < pd.Timestamp(PE_BREAK_DATE)
+        df.loc[before, 'NIFTY50_PE'] *= factor
+        console.detail(f"PE before {PE_BREAK_DATE} rescaled by {factor:.3f}: NSE's switch to consolidated earnings")
+
+    # EY is 100 / PE by definition, so it is worked out rather than read: the anchor and its
+    # mirror cannot then disagree. Unknown where PE is.
+    df['NIFTY50_EY'] = 100.0 / df['NIFTY50_PE']
 
     # Yield-curve term spreads (10Y − 2Y). Positive = normal curve, negative = inverted.
     for prefix in ('IN', 'US'):
@@ -1007,11 +798,11 @@ def calculate_anchor_correlations(df, anchor, dependent_vars=None):
     
     return pd.DataFrame(correlations)
 
-def _ou_rescale(raw: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def _ou_rescale(raw: np.ndarray) -> np.ndarray:
     """Layer 4: the raw score against its own expanding history, then against an expanding OU fit.
 
     Works along the last axis, so the engine and the random markets it is tested against share it.
-    Returns (score on ±100, theta, mu, sigma), each as it stood on its own row.
+    Returns the score on ±100. Its fit is a scale, not a forecast: how fast the score reverts is ``reversion_fit``'s.
     """
     n = raw.shape[-1]
     # Expanding z-score to get rough scale
@@ -1082,8 +873,24 @@ def _ou_rescale(raw: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np
     ou_sigmas[..., first:] = sigma_vals[..., first - 1:]
 
     t_std = np.maximum(ou_sigmas / np.sqrt(2.0 * np.maximum(ou_thetas, 1e-4)), 1e-6)
-    mood_scores = np.clip((rough_scaled - ou_mus) / t_std * MOOD_SCALE, -100, 100)
-    return mood_scores, ou_thetas, ou_mus, ou_sigmas
+    return np.clip((rough_scaled - ou_mus) / t_std * MOOD_SCALE, -100, 100)
+
+
+def reversion_fit(score: np.ndarray, valid: np.ndarray, lag: int = REVERSION_LAG) -> tuple[np.ndarray, np.ndarray]:
+    """(half-life in sessions, the level the score returns to), each as it stood on its own row.
+
+    The score is regressed on itself ``lag`` sessions earlier. Layer 4's fit steps one session at a time, where day-to-day
+    noise reads as reversion: its half-life said 56 sessions on a score that takes about 80 to lose half its distance.
+    NaN until a year of pairs has been seen.
+    """
+    y = pd.Series(np.where(valid, score, np.nan), dtype=np.float64)
+    x = y.shift(lag).where(y.notna())
+    y = y.where(x.notna())
+    mean = lambda s: s.expanding(REVERSION_MIN_PAIRS).mean()
+    mx, my = mean(x), mean(y)
+    slope = ((mean(x * y) - mx * my) / (mean(x * x) - mx * mx).clip(lower=1e-9)).clip(0.01, 0.99)
+    centre = ((my - slope * mx) / (1.0 - slope)).clip(-100, 100)
+    return (lag * np.log(0.5) / np.log(slope)).to_numpy(), centre.to_numpy()
 
 
 #: Weight blending between checkpoints: about two rebalance periods to converge.
@@ -1091,7 +898,7 @@ _BLEND_ALPHA = 1.0 - np.exp(-np.log(2) / 2.0)
 
 
 def _checkpoints(n: int) -> tuple[int, list[int]]:
-    """(warm-up length, the rows at which correlations and entropy are re-estimated)."""
+    """(warm-up length, the rows at which correlations are re-estimated)."""
     min_warmup = min(CORR_MIN_WARMUP, n // 2) if n > 50 else max(n // 3, 10)
     rebal = max(min(CORR_REBALANCE_PERIOD, max((n - min_warmup) // 3, 1)), 1)
     checkpoints = list(range(min_warmup, n, rebal))
@@ -1105,7 +912,7 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     v2.3 Mood Score Engine — 5-layer architecture with walk-forward weights.
 
     Fixes vs v2.2:
-      - Layers 1+2 now use EXPANDING-WINDOW correlations and entropy at periodic
+      - Layers 1+2 now use EXPANDING-WINDOW correlations at periodic
         checkpoints (CORR_REBALANCE_PERIOD), eliminating look-ahead bias.
       - Layer 3 percentile semantics corrected: adjustments are symmetric [-1,+1]
         around zero (was [0,+1], creating asymmetric bearish/bullish capacity).
@@ -1113,7 +920,7 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
       - Layer 5 Kalman uses its own half-life (KALMAN_HALF_LIFE), decoupled from PCT.
 
     Diagnostics (output-only, do NOT modify the score):
-      Hurst exponent (DFA), market entropy, OU half-life
+      the score's half-life and the level it returns to
     """
     if dependent_vars is None:
         dependent_vars = DEPENDENT_VARS
@@ -1141,33 +948,12 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     for var in vars_to_check:
         var_percentiles[var] = adaptive_percentile(df[var].values, half_life=pct_hl)
 
-    # ── Layers 1+2: Walk-Forward Correlations & Entropy ───────────────
-    # At each checkpoint, compute expanding Spearman correlations and expanding
-    # entropy using ONLY data available up to that point — no look-ahead.
+    # ── Layers 1+2: Walk-Forward Correlations & Weights ───────────────
+    # At each checkpoint, compute expanding Spearman correlations using ONLY data available up to that point — no look-ahead.
     anchor_pe = df['NIFTY50_PE'].values
     anchor_ey = df['NIFTY50_EY'].values
 
     min_warmup, checkpoints = _checkpoints(n)
-
-    # Pre-compute first differences for the expanding entropy estimate.
-    #
-    # These used to be relative changes (diff / |prev|). Several predictors
-    # cross zero — both term spreads by construction, plus PE_DEV / EY_DEV —
-    # and a denominator near zero produced returns of several hundred x. A
-    # single such spike dominates the Freedman-Diaconis bin width and
-    # corrupts that variable's entropy weight for the rest of the run.
-    #
-    # Entropy is estimated from a histogram whose bin width already adapts to
-    # the data's scale, so it is invariant to the units of the differenced
-    # series. Plain first differences are therefore both safe and sufficient.
-    var_returns_all = {}
-    for var in vars_to_check:
-        vals = df[var].values
-        rets = np.empty(len(vals))
-        rets[0] = np.nan
-        rets[1:] = np.diff(vals)
-        rets = np.where(np.isfinite(rets), rets, np.nan)
-        var_returns_all[var] = rets
 
     # Accumulate adjustments and strengths segment-by-segment
     pe_base = 1.0 - 2.0 * pe_percentiles     # High PE → low score (bearish)
@@ -1209,18 +995,12 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
         cp_half_life = min(CORR_HALF_LIFE, cp_n // 2) if cp_n > 20 else max(cp_n // 2, 5)
         cp_weights = exponential_decay_weights(cp_n, cp_half_life)
 
-        # Expanding correlations and entropy at this checkpoint
+        # Expanding correlations at this checkpoint
         cp_pe_corrs = {}
         cp_ey_corrs = {}
-        cp_entropies = {}
 
         for var in vars_to_check:
             var_vals = df[var].values[:cp_n]
-
-            # Expanding entropy on returns available up to checkpoint
-            rets_cp = var_returns_all[var][1:cp_n]
-            clean_rets = rets_cp[np.isfinite(rets_cp)]
-            cp_entropies[var] = shannon_entropy(clean_rets) if len(clean_rets) > 10 else 0.5
 
             # Expanding Spearman with PE and EY
             pe_c = weighted_spearman(anchor_pe[:cp_n], var_vals, cp_weights)
@@ -1228,12 +1008,11 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
             cp_pe_corrs[var] = pe_c if np.isfinite(pe_c) else 0.0
             cp_ey_corrs[var] = ey_c if np.isfinite(ey_c) else 0.0
 
-        # Build raw weights: |corr| × (1 − entropy)
-        pe_raw_w, ey_raw_w = {}, {}
-        for var in vars_to_check:
-            entropy_pen = 1.0 - cp_entropies.get(var, 0.5)
-            pe_raw_w[var] = abs(cp_pe_corrs[var]) * max(entropy_pen, 0.1)
-            ey_raw_w[var] = abs(cp_ey_corrs[var]) * max(entropy_pen, 0.1)
+        # A predictor weighs as much as it follows the anchor. Until v2.25.0 this was multiplied by
+        # one less the entropy of its daily changes, meant to hold noise down. It rewarded columns
+        # that hardly ever change (CRR, 99% of days) and added nothing before the holdout.
+        pe_raw_w = {v: abs(cp_pe_corrs[v]) for v in vars_to_check}
+        ey_raw_w = {v: abs(cp_ey_corrs[v]) for v in vars_to_check}
 
         pe_total = max(sum(pe_raw_w.values()), 1e-10)
         ey_total = max(sum(ey_raw_w.values()), 1e-10)
@@ -1299,10 +1078,7 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     raw_mood = pe_share * pe_scores + ey_share * ey_scores
 
     # ── Layer 4: OU Normalization ───────────────────────────────────────
-    mood_scores, ou_thetas, ou_mus, ou_sigmas = _ou_rescale(raw_mood)
-
-    ou_half_lives = np.log(2) / np.maximum(ou_thetas, 1e-4)
-    theta, mu, ou_half_life = ou_thetas[-1], ou_mus[-1], ou_half_lives[-1]
+    mood_scores = _ou_rescale(raw_mood)
 
     # ── Layer 5: Kalman Smoothing ───────────────────────────────────────
     smoothed_mood_scores, kalman_variances = kalman_filter_1d(mood_scores)
@@ -1338,32 +1114,8 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
             np.where(mood_scores > -MOOD_BAND_OUTER, 'Bearish', 'Very Bearish'))))
 
     # ── Diagnostics (output-only — do NOT modify scores) ───────────────
-    # Mood-domain regime panel: Hurst, entropy, and OU half-life all describe
-    # the same series (mood score) over a unified 90d window, so the three
-    # readings stay internally consistent. Computing Hurst on price *levels*
-    # produces H≈1.0 trivially (integrated random walk) — that's why this
-    # operates on mood_scores, which are OU-normalized and stationary.
-    # Hurst is measured on mood INCREMENTS, not on the level.
-    #
-    # DFA applied to a strongly persistent series returns H > 1, which the
-    # estimator clips to 0.99. The mood score is exactly that kind of series
-    # — a smoothed composite of slow-moving percentiles — so on real data the
-    # level-Hurst pinned to the clip on 87% of observations (p5/p50/p95 =
-    # 0.77/0.99/0.99) and carried no information at all. Every regime
-    # comparison then reduced to `0.99 > 0.99` = False, collapsing 90% of
-    # history into the two low-Hurst quadrants.
-    #
-    # For an integrated series, H(level) = H(increments) + 1, so the
-    # increments carry the same information in a range the estimator can
-    # actually resolve: on the same data, p5/p50/p95 = 0.24/0.48/0.78 with
-    # 0.3% at the clip. The 0.5 boundary recovers its textbook meaning —
-    # increments that persist (trending mood) versus increments that reverse.
-    mood_increments = np.diff(mood_scores, prepend=mood_scores[0])
-    hurst_vals = rolling_hurst(mood_increments, window=REGIME_WINDOW, step=5)
-    entropy_vals = rolling_entropy(mood_scores, window=REGIME_WINDOW, n_bins=15)
-
-    # ── Regime Detection ────────────────────────────────────────────────
-    regime_labels, regime_transitions = detect_regime_transitions(hurst_vals, entropy_vals)
+    is_warmup = np.arange(n) < min(min_warmup, n)
+    half_life, centre = reversion_fit(mood_scores, ~is_warmup)
 
     result_df = pd.DataFrame({
         'DATE': df['DATE'].values,
@@ -1373,33 +1125,23 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
         'Mood_Volatility': mood_volatility.values,
         'NIFTY': df['NIFTY'].values,
         'AD_RATIO': df['AD_RATIO'].values if 'AD_RATIO' in df.columns else np.ones(n),
-        # v2.0 diagnostics
-        'Hurst': hurst_vals,
-        'Market_Entropy': entropy_vals,
-        # The expanding OU fit as it stood on each row, not today's fit on all of them.
-        'OU_Half_Life': ou_half_lives,
-        'OU_Theta': ou_thetas,
-        'OU_Mu': ou_mus,
-        # v2.1 additions
-        'OU_Sigma': ou_sigmas,
+        'Half_Life': half_life,
+        'Centre': centre,
         # Soft-clip: tanh preserves band *width* near the extremes so users
         # still see how uncertain the reading is, unlike a hard clip at ±100
         # which would make the band appear artificially narrow.
         'Confidence_Upper': np.tanh(confidence_upper / 100.0) * 100.0,
         'Confidence_Lower': np.tanh(confidence_lower / 100.0) * 100.0,
-        'Regime': regime_labels,
-        **{c: v.to_numpy() for c, v in regime_axes(hurst_vals, entropy_vals).items()},
         # True for rows scored with borrowed (non-causal) warm-up statistics.
         # Every evaluation path filters these out; the chart still draws them
         # so the Kalman, WaveTrend and Anumaan chains stay continuous.
-        'Is_Warmup': np.arange(n) < min(min_warmup, n),
+        'Is_Warmup': is_warmup,
     })
 
     if not _CALIBRATION_QUIET:
         console.detail(
             f"Mood engine complete — {n:,} rows in {time.time() - start_time:.2f}s  ·  "
-            f"OU: θ={theta:.3f} μ={mu:.2f} t½={ou_half_life:.0f} sessions  ·  "
-            f"Hurst={hurst_vals[-1]:.2f} Entropy={entropy_vals[-1]:.2f} Regime={regime_labels[-1]}  ·  "
+            f"half-life {half_life[-1]:.0f} sessions, returns to {centre[-1]:+.1f}  ·  "
             f"Walk-forward checkpoints: {len(checkpoints)}"
         )
     return result_df
@@ -1452,31 +1194,6 @@ def _percentile_rows(X: np.ndarray, half_life: int) -> tuple[np.ndarray, np.ndar
             pd.Series(own).ffill().fillna(0.0).to_numpy())
 
 
-def _entropy_rows(X: np.ndarray, n_bins: int = 20) -> np.ndarray:
-    """``shannon_entropy`` of every row of ``X`` at once, binned as ``np.histogram`` bins. No missing values."""
-    rows_n, m = X.shape
-    q75, q25 = np.percentile(X, [75, 25], axis=1)
-    lo, hi = X.min(axis=1), X.max(axis=1)
-    iqr, span = q75 - q25, hi - lo
-    fd = np.full(rows_n, int(np.sqrt(m)))
-    ok = (iqr > 1e-12) & (span > 1e-12)
-    fd[ok] = np.ceil(span[ok] / (2.0 * iqr[ok] * m ** (-1.0 / 3.0)))
-    bins = np.clip(fd, 5, n_bins)
-    step = np.where(span > 0, span, 1.0) / bins
-    edges = np.arange(n_bins + 1) * step[:, None] + lo[:, None]
-    np.put_along_axis(edges, bins[:, None], hi[:, None], axis=1)
-    i = np.minimum(((X - lo[:, None]) / np.where(span > 0, span, 1.0)[:, None] * bins[:, None]).astype(np.intp),
-                   bins[:, None] - 1)
-    i -= X < np.take_along_axis(edges, i, axis=1)
-    i += (X >= np.take_along_axis(edges, i + 1, axis=1)) & (i != bins[:, None] - 1)
-    counts = np.bincount((i + np.arange(rows_n)[:, None] * n_bins).ravel(), minlength=rows_n * n_bins)
-    p = counts.reshape(rows_n, n_bins) / m
-    k = (p > 0).sum(axis=1)
-    h = -np.sum(np.where(p > 0, p * np.log2(np.where(p > 0, p, 1.0)), 0.0), axis=1)
-    h = np.clip((h + (k - 1) / (2.0 * m * np.log(2))) / np.log2(bins), 0.0, 1.0)
-    return np.where(k <= 1, 0.0, h)
-
-
 def _order_before(order: np.ndarray, m: int) -> np.ndarray:
     """Each row's sort order over its first ``m`` days, taken from the order over all of them."""
     return order[order < m].reshape(len(order), m)
@@ -1522,7 +1239,6 @@ def _score_random_markets_impl(df: pd.DataFrame, dependent_vars, prices: np.ndar
             pct[v] = adaptive_percentile(x, half_life=pct_hl)
         values[v] = x
 
-    changes = {v: np.diff(x, axis=-1) for v, x in values.items()}
     checkpoints = _checkpoints(n)[1]
     adj = np.zeros((n_markets, n))
     scored = np.ones((n_markets, n), dtype=bool)
@@ -1534,7 +1250,6 @@ def _score_random_markets_impl(df: pd.DataFrame, dependent_vars, prices: np.ndar
         ranked: dict[bytes, tuple] = {}
         pe_order_m = _order_before(pe_order, m)
         new_c = np.zeros((n_markets, len(names)))
-        new_w = np.zeros_like(new_c)
         for j, v in enumerate(names):
             x = values[v]
             x = x[..., :m]
@@ -1557,11 +1272,7 @@ def _score_random_markets_impl(df: pd.DataFrame, dependent_vars, prices: np.ndar
                     cov, var_b = (aw * b).sum(axis=1), (b * b) @ w
                 den = np.sqrt(var_a * var_b)
                 new_c[:, j] = np.where(den < 1e-12, 0.0, np.clip(cov / np.maximum(den, 1e-12), -1.0, 1.0))
-            c = changes[v][..., :m - 1]
-            c = c[..., np.isfinite(c if c.ndim == 1 else c[0])]
-            h = (0.5 if c.shape[-1] <= 10 else
-                 shannon_entropy(c) if c.ndim == 1 else _entropy_rows(c))
-            new_w[:, j] = np.abs(new_c[:, j]) * np.maximum(1.0 - h, 0.1)
+        new_w = np.abs(new_c)
         new_w /= np.maximum(new_w.sum(axis=1, keepdims=True), 1e-10)
         weights = new_w if weights is None else _BLEND_ALPHA * new_w + (1.0 - _BLEND_ALPHA) * weights
         corrs = new_c if corrs is None else _BLEND_ALPHA * new_c + (1.0 - _BLEND_ALPHA) * corrs
@@ -1574,7 +1285,7 @@ def _score_random_markets_impl(df: pd.DataFrame, dependent_vars, prices: np.ndar
     raw = 0.5 * np.clip(0.5 * pe_base + 0.5 * adj, -1, 1) + 0.5 * np.clip(0.5 * ey_base + 0.5 * adj, -1, 1)
     raw[~scored] = 0.0
     # In slices: the OU fit holds two dozen arrays of its input's size at once.
-    return np.concatenate([_ou_rescale(raw[i:i + 50])[0].astype(np.float32) for i in range(0, n_markets, 50)])
+    return np.concatenate([_ou_rescale(raw[i:i + 50]).astype(np.float32) for i in range(0, n_markets, 50)])
 
 
 #: Markets scored together. More at once is little faster and takes more memory than a small host has.
@@ -1717,6 +1428,7 @@ def calculate_anumaan(df, source_col: str = 'Mood_Score') -> pd.DataFrame:
     return anumaan_engine.run(
         df[source_col].to_numpy(dtype=np.float64),
         H=ANUMAAN_H, cover=ANUMAAN_COVER, touch=ANUMAAN_TOUCH, eta=ANUMAAN_ETA,
+        states=precedent.band_index(df[source_col].to_numpy(dtype=np.float64)),
     )
 
 
@@ -1797,6 +1509,12 @@ def detect_profile(active: tuple, available: list[str]) -> str:
         if profile_applies(key, present) and set(present) == cur:
             return key
     return "custom"
+
+
+def picked_on_data(active: tuple, available: list[str]) -> bool:
+    """Whether the active columns were, or for a hand-made set could have been, chosen by how they ranked returns here."""
+    key = detect_profile(active, available)
+    return key == "custom" or bool(PREDICTOR_PROFILES[key].get("picked"))
 
 
 def shown_profile(active: tuple, available: list[str]) -> str:
@@ -1940,26 +1658,17 @@ def _compute_engine_output(
 def _invalidate_engine_cache() -> None:
     """Drop session-cached engine frames. Call when inputs change
     (data refreshed, predictor set changed)."""
-    for k in ("_engine_fp", "_engine_mood_df", "_validation", "_wt_bands"):
+    for k in ("_engine_fp", "_engine_mood_df", "_wt_bands"):
         st.session_state.pop(k, None)
 
 
-def _clear_engine_caches() -> None:
-    """Clear this app's @st.cache_data entries — and only this app's.
+def _refetch_sheet() -> None:
+    """Read the sheet again on the next run.
 
-    ``st.cache_data.clear()`` is process-global. On a shared deployment one
-    user pressing Refresh Data used to flush every other user's cached
-    frames, forcing a full recompute in sessions that had changed nothing.
-    Clearing the specific wrapped functions keeps the blast radius local to
-    the data this app owns.
+    Only the sheet is dropped. Everything computed from it is cached by its values and columns, so it cannot go out of
+    date, and it is shared: dropping it made every other session compute again too.
     """
-    for fn in (load_data, calculate_anchor_correlations, calculate_historical_mood,
-               calculate_wavetrend, calculate_anumaan):
-        try:
-            fn.clear()
-        except Exception:  # pragma: no cover — older Streamlit without .clear()
-            st.cache_data.clear()
-            break
+    load_data.clear()
     _invalidate_engine_cache()
 
 
@@ -2028,9 +1737,7 @@ def _render_footer() -> None:
 
 
 def _apply_profile(key: str, preds: tuple) -> None:
-    """Commit a preset. Predictor set changed ⇒ engine output no longer applies."""
-    if set(preds) != set(st.session_state.get("active_predictors") or ()):
-        _clear_engine_caches()
+    """Commit a preset. The engine's output is keyed by its columns, so nothing needs clearing."""
     st.session_state["active_predictors"] = preds
     st.session_state["predictor_profile"] = key
     st.rerun()
@@ -2039,7 +1746,6 @@ def _apply_profile(key: str, preds: tuple) -> None:
 def _apply_predictors(preds: tuple) -> None:
     st.session_state["active_predictors"] = preds
     st.session_state["predictor_profile"] = "custom"
-    _clear_engine_caches()
     st.rerun()
 
 
@@ -2131,7 +1837,7 @@ def _render_rail(available_predictors: list[str] | None) -> None:
         st.markdown('<div class="sidebar-title">Session</div>', unsafe_allow_html=True)
         if st.button("Refresh data", width="stretch"):
             usage.event("session", "reset", by="Refresh data")
-            _clear_engine_caches()
+            _refetch_sheet()
             st.rerun()
 
         _render_appearance_control()
@@ -2216,7 +1922,8 @@ def main():
     console.item("Date range", f"{raw_df['DATE'].min().date()} → {raw_df['DATE'].max().date()}")
     console.end_phase("Data Ingestion")
 
-    available_predictors = eligible_predictors(raw_df)
+    engine_df = known_at_close(raw_df)
+    available_predictors = eligible_predictors(engine_df)
     current_preds = st.session_state.get("active_predictors")
     if current_preds is None:
         st.session_state["predictor_profile"], st.session_state["active_predictors"] = first_model(
@@ -2229,9 +1936,9 @@ def main():
     selected_preds = st.session_state["active_predictors"]
 
     # ─── Engine ────────────────────────────────────────────────────────────
-    replay = st.session_state.get("_engine_fp") == _dataset_fingerprint(raw_df, selected_preds)
+    replay = st.session_state.get("_engine_fp") == _dataset_fingerprint(engine_df, selected_preds)
     mood_df = _compute_engine_output(
-        raw_df, selected_preds, progress_slot,
+        engine_df, selected_preds, progress_slot,
         # The rail is drawn in every state, so what the failure screen tells the
         # reader to press is there to be pressed.
         on_failure=lambda: _render_rail(available_predictors),
@@ -2250,10 +1957,7 @@ def main():
         "Predictors":     f"{len(selected_preds)} active",
         "Rows":           f"{len(mood_df):,}",
         "Mood Score":     f"{latest['Mood_Score']:+.2f} ({latest.get('Mood', '—')})",
-        "Regime":         str(latest.get("Regime", "Unknown")),
-        "OU Half-Life":   f"{latest.get('OU_Half_Life', 0):.0f} sessions",
-        "Hurst":          f"{latest.get('Hurst', 0.5):.2f}",
-        "Market Entropy": f"{latest.get('Market_Entropy', 0.5):.2f}",
+        "Half-life":      f"{latest['Half_Life']:.0f} sessions",
     })
     console.end_run()
     if not replay:
@@ -2278,6 +1982,10 @@ def main():
                     "Every reading on this screen describes that date, not the current "
                     "market. Update the source sheet, then press Refresh data.",
         })
+    _pe = _pe_notice(raw_df)
+    if _pe:
+        console.warning(_pe["title"])
+        notices.append(_pe)
     _warm = warmup_note(mood_df)
     if _warm:
         notices.append({"kind": "info", "title": "Warm-up rows present", "body": _warm})
@@ -2302,7 +2010,6 @@ def main():
                          "neg": "danger"}.get(_status_tone, "neutral"),
             meta_items=[
                 ("Mood", f"{_mood:+.1f}"),
-                ("Regime", str(latest.get("Regime", "Unknown"))),
                 ("Window", selected_tf),
                 ("As of", fmt.when(latest_date, "%d %b %Y")),
             ],
@@ -2343,39 +2050,40 @@ def main():
         if kept_key != chance_key:
             with st.spinner("Running the engine on 1,000 markets nothing predicts. This can take several minutes…"):
                 t0 = time.perf_counter()
-                kept = chance.measure(mood_df, score_random_markets(raw_df, selected_preds))
+                kept = chance.measure(mood_df, score_random_markets(engine_df, selected_preds))
                 usage.event("run", "ok", "1,000 random markets", since=t0, predictors=len(selected_preds))
             st.session_state["_chance"] = (chance_key, kept)
         return kept
+
+    picked = picked_on_data(selected_preds, available_predictors)
 
     # ─── Pages — thin wrappers. None recomputes the pipeline above. ────────
     def _page_mood() -> None:
         with usage.drawing("Mood Engine"):
             _shell()
             _safe("Mood Engine", lambda: render_mood(
-                mood_df, timeframes=TIMEFRAMES, mood_scale=MOOD_SCALE,
+                mood_df, timeframes=TIMEFRAMES,
                 ou_proj_sessions=OU_PROJ_SESSIONS))
             _render_footer()
 
     def _page_analogs() -> None:
         with usage.drawing("Analogs"):
             _shell()
-            _safe("Analogs", lambda: render_analogs(mood_df, chance_result(), _ask_for_chance))
+            _safe("Analogs", lambda: render_analogs(mood_df, chance_result(), _ask_for_chance, picked))
             _render_footer()
 
     def _page_drivers() -> None:
         with usage.drawing("Drivers"):
             _shell()
             _safe("Drivers", lambda: render_drivers(
-                raw_df, active_preds=selected_preds, available_predictors=available_predictors,
-                calculate_anchor_correlations=calculate_anchor_correlations,
-                shannon_entropy=shannon_entropy))
+                engine_df, active_preds=selected_preds, available_predictors=available_predictors,
+                calculate_anchor_correlations=calculate_anchor_correlations))
             _render_footer()
 
     def _page_validation() -> None:
         with usage.drawing("Validation"):
             _shell()
-            _safe("Validation", lambda: render_validation(mood_df, raw_df, chance_result(), _ask_for_chance))
+            _safe("Validation", lambda: render_validation(mood_df, engine_df, chance_result(), _ask_for_chance, picked))
             _render_footer()
 
     def _page_config() -> None:
@@ -2408,6 +2116,22 @@ def main():
         if current.title != "Configuration":
             st.switch_page(by_title["Configuration"])
     current.run()
+
+
+def _pe_notice(raw_df: pd.DataFrame) -> dict | None:
+    """What is wrong with the newest row's PE, if anything: the score hangs on it."""
+    day = fmt.when(raw_df["DATE"].iloc[-1])
+    if raw_df.attrs.get("pe_estimated"):
+        return {"kind": "warning", "title": "PE not in the sheet yet",
+                "body": f"The sheet has no usable PE for {day}. The score uses {raw_df['NIFTY50_PE'].iloc[-1]:.2f}, worked "
+                        "out from that day's close and the last known earnings. Add the PE, then press Refresh data."}
+    jump = raw_df.attrs.get("earnings_jump", 0.0)
+    if jump:
+        return {"kind": "warning", "title": "Check the newest row",
+                "body": f"On {day} the sheet's NIFTY and PE imply earnings {'up' if jump > 0 else 'down'} "
+                        f"{abs(jump):.0%} in a day, which is usually a typing slip in one of them. "
+                        "The score takes both as they are."}
+    return None
 
 
 def _nifty_change(mood_df) -> float | None:

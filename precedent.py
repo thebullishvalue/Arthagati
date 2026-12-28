@@ -3,8 +3,8 @@ Arthagati — Precedent: what followed each band, and whether the order held.
 
 The Mood Score's labels claim an order. A day read Bullish should be followed by better NIFTY returns than a
 day read Neutral, and a Neutral day by better ones than a Bearish day. This module measures that claim the way
-validation.py measures the score's rank: a holdout, random markets for a null (random_market.py), and a floor on
-independent windows below which a horizon is described rather than tested. Nothing is fitted.
+validation.py measures the score's rank: on every scored day, with random markets for a null (random_market.py) and a
+floor on independent windows below which a horizon is described rather than tested. Nothing is fitted.
 
 What it replaced (v2.15.0)
 --------------------------
@@ -46,8 +46,11 @@ Bearish ones inside a window even in a market nothing predicts, and shifting the
 markets the same holdout spreads are matched by roughly one market in five to one in three: the order pointed the
 right way on both sides of the split, and the holdout cannot tell it from chance.
 
+The test (v2.25.0) runs over every scored day. On the holdout alone it found a planted effect of 20% a year only 13% of
+the time, and the holdout can hold a single Bearish episode. Both stretches are still shown beside the whole.
+
 So the page reports, per band, what followed over the SAME history as all days (the comparison is with the days
-around them, not with a forecast), whether the order held before the holdout and on it, and the episodes each
+around them, not with a forecast), whether the order beats chance, and the episodes each
 band is made of, with the weight each carries.
 
 Very Bullish and Very Bearish days count with their side. Very Bearish held 36 days in three episodes, all in
@@ -94,6 +97,7 @@ FALL_PCT: float = 10.0
 
 VERDICT_HELD = "Order Held"
 VERDICT_UNPROVEN = "Not Established"
+VERDICT_PICKED = val.VERDICT_PICKED     # beats chance, with columns chosen by how they did on these days
 VERDICT_NOT_HELD = "No Order"
 VERDICT_INSUFFICIENT = "Insufficient Data"
 VERDICT_UNTESTED = "Not Tested"          # chance has not been measured for this set of columns
@@ -108,10 +112,11 @@ class PrecedentReport:
     n_holdout: int
     validated_horizons: list
     descriptive_horizons: list
+    n_scored: int
     p_value: float
     #: random markets whose score reached both sides of the scale, i.e. those the p-value counts
     n_markets: int
-    #: str(horizon) -> the average Bullish-minus-Bearish spread in random markets, over the holdout
+    #: str(horizon) -> the average Bullish-minus-Bearish spread in random markets, over all scored days
     chance_spread: dict
     #: split -> str(horizon) -> Bullish mean minus Bearish mean, percent points (None when a side is thin)
     spread: dict
@@ -245,7 +250,7 @@ def market_spreads(markets: random_market.RandomMarkets, valid: np.ndarray | Non
 
 # ── the report ───────────────────────────────────────────────────────────────
 def build(mood_df: pd.DataFrame, chance, horizons: Iterable[int] = HORIZONS,
-          holdout_fraction: float = val.HOLDOUT_FRACTION) -> PrecedentReport:
+          holdout_fraction: float = val.HOLDOUT_FRACTION, picked: bool = False) -> PrecedentReport:
     """Every day sorted into the band the engine read that day, and what NIFTY did next.
 
     ``chance`` (chance.Chance) is the same engine on markets nothing predicts; without it the order is not tested.
@@ -258,10 +263,11 @@ def build(mood_df: pd.DataFrame, chance, horizons: Iterable[int] = HORIZONS,
     valid = (~mood_df["Is_Warmup"].to_numpy(dtype=bool)) if "Is_Warmup" in mood_df.columns else np.ones(n, bool)
     b = band_index(mood, valid)
 
-    # Validation's split and its floor, so a horizon validated there is validated here.
+    # Validation's horizons and its split, so a horizon tested there is tested here.
     hs = n - int(round(n * holdout_fraction))
     n_hold = n - hs
-    validated = val.verdict_horizons(n_hold, horizons)
+    n_scored = int((b >= 0).sum())
+    validated = val.verdict_horizons(n_scored, horizons)
     descriptive = [h for h in horizons if h not in validated]
     idx = np.arange(n)
     masks = {"All": idx >= 0, "Development": idx < hs, "Holdout": idx >= hs}
@@ -307,27 +313,23 @@ def build(mood_df: pd.DataFrame, chance, horizons: Iterable[int] = HORIZONS,
                                  if means[BULLISH] is not None and means[BEARISH] is not None else None)
             ordered[s][str(h)] = bool(ok3 and means[0] < means[1] < means[2])
 
-    # The verdict, on the horizons the holdout can support.
-    hold_sides_ok = all(
-        ((b[hs:] == k) & np.isfinite(R_by_h[h][hs:])).sum() >= MIN_BAND_DAYS
-        for k in (BEARISH, BULLISH) for h in validated)
+    # The verdict, over every scored day: the holdout alone holds a handful of episodes, and one side of it
+    # sometimes a single one. The split is reported beside it.
+    sides_ok = all(((b == k) & np.isfinite(R_by_h[h])).sum() >= MIN_BAND_DAYS
+                   for k in (BEARISH, BULLISH) for h in validated)
     p, usable, points = float("nan"), 0, {}
-    testable = bool(validated and hold_sides_ok)
+    testable = bool(validated and sides_ok)
     if testable and chance is not None:
-        window = slice(hs, n)
-        Rs = [R_by_h[h][window] for h in validated]
+        Rs = [R_by_h[h] for h in validated]
         points = chance.points
         usable = int(np.isfinite(chance.spread).sum())
-        p, _ = random_market.share_as_high(_spread_stat(Rs, [float(np.nanstd(r)) for r in Rs], b[window]),
-                                           chance.spread)
+        p, _ = random_market.share_as_high(_spread_stat(Rs, [float(np.nanstd(r)) for r in Rs], b), chance.spread)
     if not testable or (chance is not None and not np.isfinite(p)):
         verdict = VERDICT_INSUFFICIENT
     else:
-        hold_pos = all((spread["Holdout"][str(h)] or 0.0) > 0 for h in validated)
-        dev_pos = all((spread["Development"][str(h)] or 0.0) > 0 for h in validated)
-        verdict = (VERDICT_NOT_HELD if not (hold_pos and dev_pos) else
-                   VERDICT_UNTESTED if chance is None else
-                   VERDICT_HELD if p <= val.GATE_MAX_P_VALUE else VERDICT_UNPROVEN)
+        ahead = all((spread["All"][str(h)] or 0.0) > 0 for h in validated)
+        verdict = (VERDICT_NOT_HELD if not ahead else VERDICT_UNTESTED if chance is None else
+                   VERDICT_UNPROVEN if p > val.GATE_MAX_P_VALUE else VERDICT_PICKED if picked else VERDICT_HELD)
 
     # Episodes, with what followed each: the mean over the episode's own days, per horizon.
     band_days = {k: int((b == k).sum()) for k in range(3)}
@@ -370,7 +372,7 @@ def build(mood_df: pd.DataFrame, chance, horizons: Iterable[int] = HORIZONS,
                  "episodes": sum(1 for ep in episodes if ep["band"] == BANDS[b[last]] and not ep["ongoing"])}
 
     return PrecedentReport(
-        verdict=verdict, holdout_start=str(dates[hs].date()) if hs < n else "", n_holdout=int(n_hold),
+        verdict=verdict, holdout_start=str(dates[hs].date()) if hs < n else "", n_holdout=int(n_hold), n_scored=n_scored,
         validated_horizons=validated, descriptive_horizons=descriptive,
         p_value=float(p), n_markets=usable,
         chance_spread={str(h): v for h, v in points.items()},

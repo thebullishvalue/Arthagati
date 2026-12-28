@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-__all__ = ["HOLIDAYS_CSV", "SESSION_FINAL_IST", "nse_holidays", "sessions_between", "last_closed_day"]
+__all__ = ["HOLIDAYS_CSV", "SESSION_FINAL_IST", "nse_holidays", "sessions_between", "last_closed_day", "next_sessions"]
 
 HOLIDAYS_CSV = Path(__file__).with_name("nse_holidays.csv")
 #: NSE closes at 15:30 IST; the closing session and the feeds' delay follow.
@@ -47,3 +47,9 @@ def last_closed_day(now=None) -> date:
     if t.tzinfo is not None:
         t = t.tz_convert("Asia/Kolkata").tz_localize(None)
     return (t if t - t.normalize() >= SESSION_FINAL_IST else t - pd.Timedelta(days=1)).date()
+
+
+def next_sessions(after, count: int) -> np.ndarray:
+    """The ``count`` trading days that follow ``after`` (``datetime64[D]``)."""
+    return np.busday_offset(np.datetime64(pd.Timestamp(after).date()), np.arange(1, count + 1),
+                            roll="backward", holidays=nse_holidays())

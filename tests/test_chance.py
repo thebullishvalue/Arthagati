@@ -36,11 +36,12 @@ def test_every_profile_ships_with_its_results():
     # Broad is every eligible column, so its list is the sheet's and not the config's.
     fixed = [p for p in PREDICTOR_PROFILES.values() if p["predictors"] is not None]
     assert len(sets) == len(PREDICTOR_PROFILES) and {chance.key(p["predictors"]) for p in fixed} <= set(sets)
-    assert all(c.n_markets == random_market.N_MARKETS == len(c.hold) for c in sets.values())
+    assert all(c.n_markets == random_market.N_MARKETS == len(c.rho) for c in sets.values())
     for p in fixed:
         c, m = sets[chance.key(p["predictors"])], p["measured"]
-        assert c.hold.mean() == pytest.approx(m["chance_rho"], abs=2e-3)
-        assert random_market.share_as_high(m["holdout_rho"], c.hold)[0] == pytest.approx(m["p_value"], abs=2e-3)
+        assert c.rho.mean() == pytest.approx(m["chance_rho"], abs=2e-3)
+        assert random_market.share_as_high(m["rho"], c.rho)[0] == pytest.approx(m["p_value"], abs=2e-3)
+        assert random_market.share_as_high(m["holdout_rho"], c.hold)[0] == pytest.approx(m["holdout_p"], abs=2e-3)
 
 
 def test_stored_results_give_the_same_reports(frame, measured, tmp_path):

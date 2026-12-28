@@ -3,7 +3,7 @@ Arthagati — Analogs: what followed days read like today, and whether the order
 
 Every past day is sorted into the side of the Mood Score's fixed bands it was read in ON THAT DAY — Bearish
 (≤ −20), Neutral, Bullish (≥ +20) — and the page reports what NIFTY did next, by band. The bands' labels
-claim an order; the page tests it before the holdout and on it, the way Validation tests the score's rank.
+claim an order; the page tests it on every scored day, the way Validation tests the score's rank.
 See precedent.py for the measurement and for the nearest-neighbour matcher this replaced, which ranked the
 returns that followed it worse than ten random past dates.
 
@@ -15,7 +15,7 @@ over the same history, and the headline is the gap between them, not the band's 
 
 Reading order — the house convention (see tab_mood.py):
 
-  1 TRUST    has the order held?          Band Order, Out of Sample   one strip, as Mood's Regime Diagnostics
+  1 TRUST    has the order held?          Band Order                  one strip, as Mood's Score Behaviour
   2 ANCHOR   what followed this band?     Today's Band                the answer, and the chart it rests on
   3 STATE    where does today stand?      Today's Stretch             the current run, described, not tested
   4 EVENTS   which episodes made it?      Past Episodes               a dated log; a ledger closes the story
@@ -63,14 +63,14 @@ _TONE = {"Bearish": "danger", "Neutral": "neutral", "Bullish": "success"}
 
 def _verdict_tone(v: str) -> str:
     return {prec.VERDICT_HELD: "success", prec.VERDICT_UNPROVEN: "warning", prec.VERDICT_NOT_HELD: "danger",
-            prec.VERDICT_UNTESTED: "warning",
+            prec.VERDICT_UNTESTED: "warning", prec.VERDICT_PICKED: "warning",
             prec.VERDICT_INSUFFICIENT: "warning"}.get(v, "neutral")
 
 
 @st.cache_data(max_entries=3, show_spinner=False)
-def _run_precedent(mood_df: pd.DataFrame, _chance, chance_id: tuple) -> dict:
+def _run_precedent(mood_df: pd.DataFrame, _chance, chance_id: tuple, picked: bool) -> dict:
     # chance_id stands for _chance in the cache's key.
-    return prec.build(mood_df, _chance).to_dict()
+    return prec.build(mood_df, _chance, picked=picked).to_dict()
 
 
 def _row(r: dict, split: str, band: str, h: int) -> dict:
@@ -91,8 +91,8 @@ def _day(s: str) -> str:
 def _order_chart(r: dict, focus: str) -> go.Figure:
     """Mean forward return by band, before the holdout (top) and on it (beneath), with the all-days level as a tick.
 
-    The two rows share a y-axis on purpose: the reader should SEE that the holdout's bars sit lower than the
-    development bars in every band, and that their order did not change. That is the page's whole claim.
+    The two rows share a y-axis on purpose, so the reader can see how the level and the order each differ
+    between the two stretches.
     Stacked rather than side by side so a phone gets two full-width rows instead of two slivers. Today's band
     is drawn at full strength and the other two muted: they are the comparison, it is the answer.
     """
@@ -141,76 +141,79 @@ def _render_trust(r: dict) -> None:
     verdict = r["verdict"]
     ref = _ref_horizon(r)
     render_section_header(
-        "Band Order, Out of Sample",
+        "Band Order",
         "The labels claim an order: days read Bullish should be followed by better NIFTY returns than days read "
-        "Bearish. Tested before the holdout and on it, against the same engine on markets nothing predicts.",
+        "Bearish. Tested on every scored day, against the same engine on markets nothing predicts.",
         icon="shield",
         accent="emerald",
     )
     tested = ", ".join(f"+{h}D" for h in r["validated_horizons"])
-    s_h, s_d = r["spread"]["Holdout"].get(str(ref)), r["spread"]["Development"].get(str(ref))
-    per_h = "; ".join(f"+{h}D {fmt.pts(r['spread']['Holdout'].get(str(h)))} on it, "
-                      f"{fmt.pts(r['spread']['Development'].get(str(h)))} before" for h in r["horizons"])
+    ref_s, s_h, s_d = (r["spread"][k].get(str(ref)) for k in ("All", "Holdout", "Development"))
+    per_h = "; ".join(f"+{h}D {fmt.pts(r['spread']['All'].get(str(h)))}" for h in r["horizons"])
     p = r["p_value"]
     chance = r["chance_spread"].get(str(ref))
-    nb, nu = (r["episode_counts"][b]["Holdout"] for b in ("Bearish", "Bullish"))
+    nb, nu = (r["episode_counts"][b]["All"] for b in ("Bearish", "Bullish"))
     thin = min(nb, nu) < prec.MIN_EPISODES
     render_kpi_strip([
         {"label": "Verdict", "value": verdict,
          "subtext": (f"on {tested}, chance not measured" if verdict == prec.VERDICT_UNTESTED else f"tested on {tested}")
-                    if tested else "no horizon the holdout can test",
+                    if tested else "too short to test",
          "color_class": _verdict_tone(verdict), "icon": "check-circle",
-         "tooltip": f"Held: Bullish ahead of Bearish before the holdout and on it at every tested horizon, at p ≤ "
-                    f"{val.GATE_MAX_P_VALUE:g}. A horizon is tested where the {r['n_holdout']:,}-row holdout holds "
-                    f"{val.MIN_INDEPENDENT_WINDOWS:.0f} independent windows."},
-        {"label": f"+{ref}D spread · holdout", "value": fmt.pts(s_h),
-         "subtext": f"Bullish − Bearish · before {fmt.pts(s_d)}",
-         "color_class": "neutral" if s_h is None else ("success" if s_h > 0 else "danger"),
+         "tooltip": f"Held: Bullish ahead of Bearish at every tested horizon, at p ≤ {val.GATE_MAX_P_VALUE:g}. A horizon is "
+                    f"tested where the {r['n_scored']:,} scored days hold {val.MIN_INDEPENDENT_WINDOWS:.0f} independent windows."},
+        {"label": f"+{ref}D spread", "value": fmt.pts(ref_s),
+         "subtext": f"Bullish − Bearish · before the holdout {fmt.pts(s_d)}, on it {fmt.pts(s_h)}",
+         "color_class": "neutral" if ref_s is None else ("success" if ref_s > 0 else "danger"),
          "icon": "bar-chart", "tooltip": f"Mean forward return, Bullish days minus Bearish days. {per_h}."
                                     + (f" Random markets average {fmt.pts(chance)} at +{ref}D." if chance is not None else "")},
         {"label": "Significance", "value": f"p {fmt.pvalue(p)}",
          "subtext": (f"one-sided · {r['n_markets']} random markets" if r["n_markets"] else
                      "not enough data" if verdict == prec.VERDICT_INSUFFICIENT else "chance not measured for this set"),
-         "color_class": "neutral" if not np.isfinite(p) else ("success" if p <= val.GATE_MAX_P_VALUE else "warning"),
+         "color_class": "neutral" if not np.isfinite(p) else ("success" if verdict == prec.VERDICT_HELD else "warning"),
          "icon": "shield",
          "tooltip": "One-sided: the labels claim Bullish ahead of Bearish, so only a spread in that direction "
                     "counts. The null is the engine run on NIFTY's own daily returns redrawn in blocks, which nothing "
                     "predicts; markets whose score never reached both sides are left out."},
-        {"label": "Holdout episodes", "value": f"{nb} · {nu}",
+        {"label": "Episodes", "value": f"{nb} · {nu}",
          "subtext": "Bearish · Bullish" + (f" · under {prec.MIN_EPISODES} is a few events" if thin else ""),
          "color_class": "warning" if thin else "neutral", "icon": "layers",
-         "tooltip": "Stretches of each side with days in the holdout. A side this short rests on a few events."},
+         "tooltip": f"Separate stretches of each side. On the holdout alone: "
+                    f"{r['episode_counts']['Bearish']['Holdout']} Bearish, {r['episode_counts']['Bullish']['Holdout']} Bullish, "
+                    "which is why the test does not rest on it."},
     ], max_cols=4, key="an-trust")
 
     if verdict == prec.VERDICT_INSUFFICIENT:
         render_interpretation_card(
             "Not enough precedent to test",
-            f"The holdout needs at least {prec.MIN_BAND_DAYS} Bearish and {prec.MIN_BAND_DAYS} Bullish days with "
-            f"a known outcome at every horizon it can support, and at least one horizon with "
-            f"{val.MIN_INDEPENDENT_WINDOWS:.0f} independent windows. This series does not have them, so no verdict "
-            "is issued rather than a guess. Read what follows as history, not as a tested ranking.",
+            f"The test needs at least {prec.MIN_BAND_DAYS} Bearish and {prec.MIN_BAND_DAYS} Bullish days with a known "
+            f"outcome, and one horizon with {val.MIN_INDEPENDENT_WINDOWS:.0f} independent windows. This series does not have "
+            "them, so no verdict is issued rather than a guess. Read what follows as history, not as a tested ranking.",
             color="warning")
     elif verdict == prec.VERDICT_UNPROVEN:
         render_interpretation_card(
             "The order points the right way, and chance does it too",
-            "Bullish days led Bearish ones before the holdout and on it. But a score built on PE falls when price "
-            "falls, so its bands show some order even in a market nothing predicts"
-            + (f": {fmt.pts(chance)} at +{ref}D on average, against {fmt.pts(s_h)} here" if chance is not None else "")
-            + f". {p:.1%} of random markets did as well as this one; a tested order needs "
-              f"{val.GATE_MAX_P_VALUE:.0%} or fewer. Read what follows as history, not as a tested ranking.",
+            f"Bullish days led Bearish ones by {fmt.pts(ref_s)} over the next {ref} sessions"
+            + (f"; in markets nothing predicts the gap averages {fmt.pts(chance)}" if chance is not None else "")
+            + f". {p:.1%} of those markets did as well as this one; a tested order needs {val.GATE_MAX_P_VALUE:.0%} or fewer. "
+              "The bands rest on few episodes, so only a large effect could pass. Read what follows as history, not as a "
+              "tested ranking.",
+            color="warning")
+    elif verdict == prec.VERDICT_PICKED:
+        render_interpretation_card(
+            "The order beats chance, on days its columns were picked from",
+            "This set's columns were picked, or could have been, by how they ranked these same returns, so beating chance "
+            "on them is not evidence that the order holds. Read what follows as history, not as a tested ranking.",
             color="warning")
     elif verdict == prec.VERDICT_UNTESTED:
         render_interpretation_card(
             "The order points the right way, not tested against chance",
-            "Bullish days led Bearish ones before the holdout and on it. A score built on PE shows some of that in any "
-            "market, and how much has not been measured for this set of columns. Read what follows as history, not as a "
-            "tested ranking.",
+            "Bullish days led Bearish ones. How far they lead in a market nothing predicts has not been measured for this "
+            "set of columns. Read what follows as history, not as a tested ranking.",
             color="warning")
     elif verdict == prec.VERDICT_NOT_HELD:
         render_interpretation_card(
             "No demonstrable order",
-            "On this predictor set the bands' order reverses at one of the tested horizons, before the holdout or "
-            "on it. Read what follows as history, "
+            "On this predictor set Bullish days did not lead Bearish ones at every tested horizon. Read what follows as history, "
             "not as a ranking of today against the days around it. Validation measures the score itself; Drivers "
             "shows what the set is made of.",
             color="danger")
@@ -254,7 +257,7 @@ def _render_anchor(r: dict) -> None:
         chip=(r["verdict"].upper(), _verdict_tone(r["verdict"])),
         footer="Bars: mean NIFTY return over the next N sessions after the days in each band; today's band at full "
                "strength. The tick is all days over the same period. Asterisk, and dimmed in the holdout: a "
-               "horizon the holdout holds too few independent windows to test.",
+               "horizon outside the verdict.",
     )
 
     b_, a_ = _row(r, "All", band, ref), _row(r, "All", "All days", ref)
@@ -551,25 +554,25 @@ def _render_detail(mood_df: pd.DataFrame, r: dict) -> None:
     validated = ", ".join(f"+{h}D" for h in r["validated_horizons"]) or "none"
     descriptive = ", ".join(f"+{h}D" for h in r["descriptive_horizons"])
     render_note(
-        f"<strong>Method.</strong> The holdout is Validation's: the last {val.HOLDOUT_FRACTION:.0%} of rows, from "
-        f"{_day(r['holdout_start'])}. The verdict is computed on <strong>{validated}</strong>, the horizons a "
-        f"{r['n_holdout']:,}-row holdout can support"
+        f"<strong>Method.</strong> The verdict is computed on every scored day, at <strong>{validated}</strong>"
         + (f"; <strong>{descriptive}</strong> is shown but not tested" if descriptive else "")
         + (f". The test is one-sided, against the engine's own bands in {r['n_markets']} markets drawn from NIFTY's "
            "daily returns, which nothing predicts" if r["n_markets"] else "")
+        + f". The holdout, the last {val.HOLDOUT_FRACTION:.0%} of rows from {_day(r['holdout_start'])}, is shown beside it "
+          "and not tested on its own: it holds too few episodes"
         + f". Very Bullish (≥ +{MOOD_BAND_OUTER}) and Very Bearish (≤ −{MOOD_BAND_OUTER}) days "
           "count with their side: the outer bands hold too few episodes to measure on their own. A stretch of "
           f"under {prec.MIN_EPISODE_DAYS} sessions is a crossing of the band edge, not an episode.")
 
 
-def render(mood_df: pd.DataFrame, chance, on_ask) -> None:
+def render(mood_df: pd.DataFrame, chance, on_ask, picked: bool = False) -> None:
     if mood_df is None or mood_df.empty or not {"Mood_Score", "NIFTY", "DATE"} <= set(mood_df.columns):
         render_empty_state(
             "No engine output to read",
             "The bands are read off the engine's own frame, so there is nothing to sort until a run completes.",
             eyebrow="No precedent")
         return
-    r = _run_precedent(mood_df, chance, chance_id(chance))
+    r = _run_precedent(mood_df, chance, chance_id(chance), picked)
     if not r["today"]:
         render_empty_state(
             "Not enough history to sort",

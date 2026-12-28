@@ -38,10 +38,13 @@ drawn from NIFTY's own daily returns. The null used to be the score shifted in
 time, which gave the score credit for falling when price falls; see
 random_market.py for why, and for what it cost.
 
-What the holdout is, exactly: the last 25% of the loaded sheet, re-scored on
-every run. Its start moves forward as rows are added. There is no embargo
-between it and the rows before it, because nothing is fitted on those rows; the
-development rho's last forward windows do run into the holdout.
+What is ranked (v2.25.0): every scored day at once. The verdict used to rank
+inside six blocks of the last 25% of the sheet, about 200 days each, and
+valuation works over years. A planted effect of 20% a year more when NIFTY is
+20% cheap was found 13% of the time there and 78% of the time here (POWER). The
+holdout is still reported, as the recent record. The price of using every day:
+a profile whose columns were chosen on some of them is flattered, so Measured's
+p is not clean, and with nine profiles the best p of the nine is not either.
 """
 
 from __future__ import annotations
@@ -78,35 +81,38 @@ VERDICT_ABOVE        = "Edge Above PE"           # beats chance, and beats −PE
 VERDICT_LEVEL        = "Edge Not Above PE"       # beats chance; ahead of −PE, but not reliably
 VERDICT_BELOW        = "Edge Below PE"           # beats chance; −PE alone does better
 VERDICT_UNCOMPARED   = "Edge, No Baseline"       # beats chance; no PE to compare with
+VERDICT_PICKED       = "Not a Clean Pass"        # beats chance, with columns chosen by how they did on these days
 VERDICT_UNPROVEN     = "Not Established"         # the right way round, but random markets do it too
-VERDICT_NO_EDGE      = "No Edge"                 # too small to matter, or the wrong way round
+VERDICT_NO_EDGE      = "No Edge"                 # the wrong way round
 VERDICT_INSUFFICIENT = "Insufficient Data"
 VERDICT_UNTESTED     = "Not Tested"              # chance has not been measured for this set of columns
-EDGE_VERDICTS = (VERDICT_ABOVE, VERDICT_LEVEL, VERDICT_BELOW, VERDICT_UNCOMPARED)
 
 GATE_MAX_P_VALUE: float = 0.05
-GATE_MIN_RHO: float = 0.10
+
+#: How often the verdict's test finds an effect that is there: extra return a year when NIFTY is 20% cheap against its
+#: five-year average PE -> share of 500 simulated markets where p came out at 0.05 or less. PE Only, the reference sheet
+#: (tools/measure_power.py). Nothing planted gives 5%.
+POWER: dict[int, float] = {5: 0.17, 10: 0.38, 20: 0.78}
 
 
 @dataclass
 class ValidationReport:
     verdict: str
-    validated_horizons: list      # horizons the holdout can actually support
-    descriptive_horizons: list    # reported, but too long to validate here
-    holdout_rho: float
-    p_value: float               # share of random markets that rank at least as well
-    chance_rho: float            # what random markets average on the same statistic
+    validated_horizons: list      # horizons the verdict is computed on
+    descriptive_horizons: list    # reported beside them
+    rho: float                    # one ranking of every scored day
+    p_value: float                # share of random markets that rank at least as well
+    chance_rho: float             # what random markets average on the same statistic
     per_horizon: dict
-    baseline_rho: float          # -PE alone, the model to beat
+    baseline_rho: float           # -PE alone, the model to beat
     baseline_per_horizon: dict
-    margin: float                # holdout_rho - baseline_rho
-    margin_p: float              # share of random markets where the engine leads -PE by at least this
-    margin_chance: float         # the engine's average lead over -PE in random markets
-    blocks_ahead: int            # holdout blocks in which the engine beat -PE
-    n_blocks: int
-    dev_rho: float
-    dev_p: float
-    dev_chance: float
+    margin: float                 # rho - baseline_rho
+    margin_p: float               # share of random markets where the engine leads -PE by at least this
+    margin_chance: float          # the engine's average lead over -PE in random markets
+    holdout_rho: float            # the last quarter, ranked inside blocks: the recent record, not the verdict
+    holdout_p: float
+    holdout_chance: float
+    n_scored: int
     n_holdout: int
     holdout_start: str
     independent_windows: float
@@ -178,10 +184,10 @@ def score_window(
     return (float(np.mean(allr)) if allr else 0.0), means
 
 
-def verdict_horizons(n_holdout: int, horizons: Iterable[int] = DEFAULT_HORIZONS) -> list[int]:
-    """The verdict's horizons this holdout is long enough to test. Precedent uses the same ones."""
+def verdict_horizons(n_scored: int, horizons: Iterable[int] = DEFAULT_HORIZONS) -> list[int]:
+    """The verdict's horizons this many scored days are enough to test. Precedent uses the same ones."""
     return [int(h) for h in horizons
-            if h in VERDICT_HORIZONS and h <= n_holdout / MIN_INDEPENDENT_WINDOWS]
+            if h in VERDICT_HORIZONS and h <= n_scored / MIN_INDEPENDENT_WINDOWS]
 
 
 def score_window_rows(signal: np.ndarray, nifty: np.ndarray, window: slice, horizons: Iterable[int],
@@ -196,31 +202,22 @@ def score_window_rows(signal: np.ndarray, nifty: np.ndarray, window: slice, hori
     return np.mean(out, axis=0) if out else np.full(len(signal), np.nan)
 
 
-def block_margins(signal: np.ndarray, baseline: np.ndarray, nifty: np.ndarray, window: slice,
-                  horizons: Iterable[int], n_blocks: int = N_BLOCKS) -> list[float]:
-    """How far ``signal`` out-ranks ``baseline`` in each block of the window."""
-    rets = [_forward_returns(nifty, int(h)) for h in horizons]
-    diffs = []
-    for blk in _blocks(window.start or 0, window.stop or len(signal), n_blocks):
-        d = [_rho(signal[blk], r[blk]) - _rho(baseline[blk], r[blk]) for r in rets]
-        d = [x for x in d if np.isfinite(x)]
-        if d:
-            diffs.append(float(np.sum(d)))
-    return diffs
-
-
 def validate(
     mood_df: pd.DataFrame,
     chance,
     horizons: Iterable[int] = DEFAULT_HORIZONS,
     holdout_fraction: float = HOLDOUT_FRACTION,
     baseline: np.ndarray | None = None,
+    picked: bool = False,
 ) -> ValidationReport:
-    """Score the Mood Score on a holdout it had no part in shaping.
+    """Rank every scored day by the Mood Score and ask whether NIFTY's next returns follow, better than chance.
 
     ``baseline`` is the null model — by default the negated PE ratio, i.e.
     "cheap is good" with no engine at all. The engine has to beat that to
     justify itself.
+
+    ``picked`` says the columns were chosen by how they ranked returns on this
+    sheet. A pass then shows the choosing worked, not that the score does.
 
     ``chance`` (chance.Chance) is the same engine, on the same predictors, run
     on markets nothing predicts. Every p-value here is one-sided and read off
@@ -235,44 +232,35 @@ def validate(
     nifty = mood_df["NIFTY"].to_numpy(dtype=np.float64)
 
     hold_start = n - int(round(n * holdout_fraction))
-    dev, hold = slice(0, hold_start), slice(hold_start, n)
+    every, hold = slice(0, n), slice(hold_start, n)
+    n_scored = int(np.isfinite(signal).sum())
 
-    hold_rho, per_h = score_window(signal, nifty, hold, horizons)
-
-    # Forward windows overlap, so a holdout of H rows carries about H/horizon
-    # independent observations. The verdict uses the horizons with enough of
-    # them; the others are reported as descriptive.
-    n_hold = n - hold_start
-    validated = verdict_horizons(n_hold, horizons)
+    # Forward windows overlap, so H rows carry about H/horizon independent
+    # observations. The verdict uses the horizons with enough of them.
+    validated = verdict_horizons(n_scored, horizons)
     descriptive = [h for h in horizons if h not in validated]
     # Everything compared below is scored on the same horizons.
     scored_on = validated or horizons
-    dev_rho, _ = score_window(signal, nifty, dev, scored_on)
-
-    base_rho, base_per_h = float("nan"), {}
-    margin, margin_p, diffs = float("nan"), float("nan"), []
-    if baseline is not None and np.isfinite(baseline).any():
-        b = np.asarray(baseline, dtype=np.float64).copy()
-        if "Is_Warmup" in mood_df.columns:
-            b[mood_df["Is_Warmup"].to_numpy(dtype=bool)] = np.nan
-        base_rho, _ = score_window(b, nifty, hold, scored_on)
-        _, base_per_h = score_window(b, nifty, hold, horizons)
+    rho, _ = score_window(signal, nifty, every, scored_on, 1)
+    _, per_h = score_window(signal, nifty, every, horizons, 1)
+    hold_rho, _ = score_window(signal, nifty, hold, scored_on)
 
     none = np.array([])
-    dev_p, dev_chance = random_market.share_as_high(dev_rho, chance.dev if chance else none)
-    if validated:
-        hold_rho, _ = score_window(signal, nifty, hold, validated)
-    p, chance_rho = random_market.share_as_high(hold_rho, chance.hold if chance else none)
+    p, chance_rho = random_market.share_as_high(rho, chance.rho if chance else none)
+    hold_p, hold_chance = random_market.share_as_high(hold_rho, chance.hold if chance else none)
 
-    margin_chance = float("nan")
-    if np.isfinite(base_rho):
-        margin = float(hold_rho - base_rho)
-        diffs = block_margins(signal, b, nifty, hold, scored_on)
+    base_rho, base_per_h = float("nan"), {}
+    margin = margin_p = margin_chance = float("nan")
+    if baseline is not None and np.isfinite(baseline).any():
+        b = np.where(np.isfinite(signal), np.asarray(baseline, dtype=np.float64), np.nan)
+        base_rho, _ = score_window(b, nifty, every, scored_on, 1)
+        _, base_per_h = score_window(b, nifty, every, horizons, 1)
+        margin = float(rho - base_rho)
         margin_p, margin_chance = random_market.share_as_high(margin, chance.margin if chance else none)
 
-    if not validated or not np.isfinite(hold_rho):
+    if not validated:
         verdict = VERDICT_INSUFFICIENT
-    elif hold_rho < GATE_MIN_RHO:
+    elif rho <= 0:
         verdict = VERDICT_NO_EDGE
     elif chance is None:
         verdict = VERDICT_UNTESTED
@@ -280,35 +268,23 @@ def validate(
         verdict = VERDICT_INSUFFICIENT
     elif p > GATE_MAX_P_VALUE:
         verdict = VERDICT_UNPROVEN
+    elif picked:
+        verdict = VERDICT_PICKED
     elif not np.isfinite(base_rho):
         verdict = VERDICT_UNCOMPARED
     elif margin < 0:
         verdict = VERDICT_BELOW
     else:
         verdict = VERDICT_ABOVE if margin > 0 and margin_p <= GATE_MAX_P_VALUE else VERDICT_LEVEL
-    iw = independent_windows(n_hold, validated or horizons)
 
     return ValidationReport(
-        verdict=verdict,
-        holdout_rho=hold_rho,
-        p_value=p,
-        chance_rho=chance_rho,
-        per_horizon=per_h,
-        baseline_rho=float(base_rho),
-        baseline_per_horizon=base_per_h,
-        margin=margin,
-        margin_p=margin_p,
-        margin_chance=margin_chance,
-        blocks_ahead=sum(d > 0 for d in diffs),
-        n_blocks=len(diffs),
-        dev_rho=dev_rho,
-        dev_p=dev_p,
-        dev_chance=dev_chance,
-        n_holdout=int(n - hold_start),
+        verdict=verdict, validated_horizons=list(validated), descriptive_horizons=list(descriptive),
+        rho=rho, p_value=p, chance_rho=chance_rho, per_horizon=per_h,
+        baseline_rho=float(base_rho), baseline_per_horizon=base_per_h,
+        margin=margin, margin_p=margin_p, margin_chance=margin_chance,
+        holdout_rho=hold_rho, holdout_p=hold_p, holdout_chance=hold_chance,
+        n_scored=n_scored, n_holdout=int(n - hold_start),
         holdout_start=str(mood_df["DATE"].iloc[hold_start].date()),
-        independent_windows=iw,
-        horizons=list(horizons),
-        n_markets=chance.n_markets if chance else 0,
-        validated_horizons=list(validated),
-        descriptive_horizons=list(descriptive),
+        independent_windows=independent_windows(n_scored, scored_on),
+        horizons=list(horizons), n_markets=chance.n_markets if chance else 0,
     )

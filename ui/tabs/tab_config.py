@@ -4,7 +4,7 @@ Arthagati — Configuration: what the engine is running on.
 The predictor set is the engine's only structural input; every other
 hyperparameter is fixed in config.py and is not tunable from the interface.
 
-Eight presets, each carrying a recorded holdout rho, a margin over the −PE
+Nine presets, each carrying a recorded rho, a margin over the −PE
 baseline and a p-value, is a comparison table — so it is one. It lived in the
 sidebar, where a 260px column had to carry a four-row statistics block, a
 blurb, a missing-columns warning and a multiselect, which made the most
@@ -47,12 +47,12 @@ def _preset_frame(available: list[str], resolve, current: str) -> pd.DataFrame:
             "Profile": spec["label"],
             "Columns": len(present),
             "Missing": len(missing),
-            "Dev rho": float(m["dev_rho"]),
-            "Dev p": float(m["dev_p"]),
-            "Holdout rho": float(m["holdout_rho"]),
+            "Rho": float(m["rho"]),
             "By chance": float(m["chance_rho"]),
             "p": float(m["p_value"]),
-            "vs −PE": float(m["holdout_rho"]) - float(base),
+            "vs −PE": float(m["rho"]) - float(base),
+            "Holdout rho": float(m["holdout_rho"]),
+            "Holdout p": float(m["holdout_p"]),
             "Selected": "Yes" if key == current else "No",
         })
     return pd.DataFrame(rows)
@@ -127,16 +127,15 @@ def render(*, available_predictors, resolve_profile, detect_profile, profile_app
          "subtext": "matched exactly against this sheet", "color_class": "neutral",
          "icon": "layers"},
         {"label": "−PE alone, recorded", "value": fmt.rho(ctx["baseline_rho"]),
-         "subtext": f"holdout rho on {ctx['measured_date']}, no engine",
+         "subtext": f"rho on {ctx['measured_date']}, no engine",
          "color_class": "neutral", "icon": "zap"},
     ], max_cols=4)
 
     # ── 2 · SIGNAL ────────────────────────────────────────────────────────
     render_section_header(
         "Profile Comparison",
-        "What each preset scored when it was last measured. Choose on the development columns: "
-        "choosing on the holdout would make it part of the choice, and it could no longer test "
-        "it. Validation re-measures the active set on today's sheet.",
+        "What each preset scored when it was last measured, on every scored day. Validation re-measures "
+        "the active set on today's sheet.",
         icon="target",
         accent="cyan",
     )
@@ -147,12 +146,13 @@ def render(*, available_predictors, resolve_profile, detect_profile, profile_app
                 f"({ctx['span']}) · holdout {ctx['holdout']}",
         chip=("HISTORICAL RECORD", "warning"),
         sign_color_cols={"vs −PE"},
-        col_precision={"Dev rho": 3, "Dev p": 2, "Holdout rho": 3, "By chance": 3, "vs −PE": 3, "p": 2,
+        col_precision={"Rho": 3, "Holdout rho": 3, "Holdout p": 2, "By chance": 3, "vs −PE": 3, "p": 2,
                        "Columns": 0, "Missing": 0},
         max_height=380,
-        footer=f"By chance: the holdout rho the same preset averages in {ctx['markets']:,} markets nothing predicts, "
-               "drawn from NIFTY's own daily returns. p: the share of them that did at least as well; under "
-               f"{val.GATE_MAX_P_VALUE:g} is an edge. The development p flatters Measured, which was chosen on those rows.",
+        footer=f"By chance: the rho the same preset averages in {ctx['markets']:,} markets nothing predicts, drawn from "
+               f"NIFTY's own daily returns. p: the share of them that did at least as well; under {val.GATE_MAX_P_VALUE:g} is "
+               "an edge for a set chosen beforehand. The lowest p of nine is not that, and Measured's columns were picked on "
+               "the rows before the holdout, so its p flatters it.",
     )
 
     left, right = st.columns([5, 7], gap="small")

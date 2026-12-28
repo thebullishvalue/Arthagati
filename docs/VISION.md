@@ -31,6 +31,11 @@
 > 20, 60 and 90 days. The Analogs page now reports what followed each mood band
 > and whether the bands' order held out of sample (`precedent.py`; see the
 > Guide). The sections stay as the record.
+>
+> v2.25.0 removed the entropy penalty of §2-B and the Hurst and entropy diagnostics of §2-G. The penalty
+> rewarded columns that hardly ever change and ranked returns no better; the two diagnostics could not be told
+> from a shuffled score. The half-life is now measured on the score itself, not read off Layer 4's fit. The
+> sections stay as the record.
 
 ---
 

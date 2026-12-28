@@ -74,3 +74,50 @@ def test_revising_todays_row_changes_the_engine_key(app, sheet):
     key = app._dataset_fingerprint
     assert key(raw, ["CRR"]) == key(raw.copy(), ["CRR"])
     assert key(raw, ["CRR"]) != key(revised, ["CRR"])
+
+
+def test_a_pe_that_is_missing_or_not_positive_follows_the_price(app, sheet):
+    clean = parse(app, sheet)
+    for bad in (np.nan, 0.0, -20.0):
+        out = parse(app, sheet.assign(NIFTY50_PE=[*sheet["NIFTY50_PE"][:-1], bad]))
+        earnings = sheet["NIFTY"].iloc[-2] / sheet["NIFTY50_PE"].iloc[-2]
+        assert out["NIFTY50_PE"].iloc[-1] == pytest.approx(sheet["NIFTY"].iloc[-1] / earnings)
+        assert app._pe_notice(out)["title"] == "PE not in the sheet yet"
+    assert app._pe_notice(clean) is None
+
+
+def test_a_slip_in_the_newest_row_is_pointed_out(app, sheet):
+    for column in ("NIFTY50_PE", "NIFTY"):
+        slip = sheet.copy()
+        slip.loc[len(slip) - 1, column] *= 10
+        assert app._pe_notice(parse(app, slip))["title"] == "Check the newest row"
+
+
+def test_the_2021_earnings_switch_is_taken_out_and_moves_no_earlier_score(app):
+    from conftest import make_sheet
+    whole = make_sheet(1900)                                  # 2015 to 2022
+    day = pd.to_datetime(whole["DATE"], format="%d/%m/%Y")
+    broken = whole.copy()
+    after = day >= app.PE_BREAK_DATE
+    broken.loc[after, "NIFTY50_PE"] *= 0.83
+    a, b = parse(app, whole), parse(app, broken)
+    score = lambda d: app._calculate_historical_mood_impl(d, [])["Mood_Score"].to_numpy()
+    # The whole history is scaled by one number, near enough 0.83, so every rank and every score is as it was.
+    ratio = b["NIFTY50_PE"] / a["NIFTY50_PE"]
+    assert ratio[~after].nunique() <= 5 and abs(ratio.iloc[0] - 0.83) < 0.03
+    raw_before = app.parse_sheet(broken[~after].to_csv(index=False))
+    with app.quiet_engine_logs():
+        assert np.allclose(score(b)[:len(raw_before)], score(raw_before), atol=1e-6)
+    assert app._pe_break(a) is None
+
+
+def test_changing_the_model_does_not_drop_what_others_use(app, monkeypatch):
+    calls = []
+    for name in ("load_data", "calculate_historical_mood", "calculate_wavetrend", "calculate_anumaan"):
+        monkeypatch.setattr(getattr(app, name), "clear", lambda name=name: calls.append(name))
+    monkeypatch.setattr(app.st, "rerun", lambda: None)
+    app._apply_profile("measured", ("CRR",))
+    app._apply_predictors(("US02Y",))
+    assert calls == []
+    app._refetch_sheet()
+    assert calls == ["load_data"]
