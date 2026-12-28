@@ -324,7 +324,7 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
     sH = float(last["sH"])
     if not np.isfinite(sH):
         return [{"label": "Anumaan", "value": "Warming",
-                 "subtext": "The risk forecast needs a year of rows before its first reading",
+                 "subtext": "It needs about a year of rows before its first reading",
                  "color_class": "neutral", "icon": "cpu"}]
 
     lo, hi = float(np.clip(last["lower"], -100, 100)), float(np.clip(last["upper"], -100, 100))
@@ -334,25 +334,23 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
     tr = int(last["trRaw"])
     return [
         {"label": f"Cone · {cover:.0f}%", "value": f"{fmt.num(lo, 1, signed=True)} to {fmt.num(hi, 1, signed=True)}",
-         "subtext": f"Where the score should be {H} sessions on, from {fmt.num(m0, 1, signed=True)}",
+         "subtext": f"Where the score lands {H} sessions on, {cover:.0f}% of the time; now {fmt.num(m0, 1, signed=True)}",
          "color_class": "neutral", "icon": "target",
-         "tooltip": f"The cone is m ± q · σ · √{H}. q is learned: every forecast made "
-                    f"{H} sessions ago is settled, a miss widens it and a hit narrows it until the score "
-                    f"lands inside {cover:.0f}% of the time. It learns apart for each band, risk regime and trend, "
-                    f"and for each side, so it leans the way the score usually drifts. A range, not a target."},
+         "tooltip": f"Each day the forecast made {H} sessions before is checked: a miss widens the range and a hit "
+                    f"narrows it, until the score lands inside {cover:.0f}% of the time. It learns apart for each band, "
+                    f"level of risk and trend, and for each side, so it leans the way the score usually drifts."},
         {"label": f"Touch levels · {touch:.0f}%",
          "value": f"{fmt.num(tlo, 1, signed=True)} / {fmt.num(thi, 1, signed=True)}",
-         "subtext": f"Upper / lower on the mood axis, each reached within {H} sessions "
+         "subtext": f"Low / high for the score, each reached within {H} sessions "
                     f"{touch:.0f}% of the time",
          "color_class": "neutral", "icon": "move-horizontal",
-         "tooltip": "anumaan.pine's long and short stops. The axis is reversed, so the upper level is "
-                    "the score's low and the lower level its high, each settled on the furthest the line "
-                    "went that way over the horizon. Nothing is held in a score, so here they are touch "
-                    "levels: how far the line should reach, not where a position is closed."},
+         "tooltip": f"How far the score should reach at some point in the next {H} sessions, not where it should end. "
+                    "Each is checked against the furthest that it went that way. The chart is drawn upside down, so the low is "
+                    "the upper one there."},
         {"label": "Record", "value": f"{_pct(rec['cover'])} held",
-         "subtext": f"Cone, target {cover:.0f}% · upper / lower touch {_pct(rec['touch_lo'])} / "
+         "subtext": f"Cone, target {cover:.0f}% · low / high touched {_pct(rec['touch_lo'])} / "
                     f"{_pct(rec['touch_hi'])}, "
-                    f"target {touch:.0f}% · {rec['n']:,} settled forecasts",
+                    f"target {touch:.0f}% · {rec['n']:,} forecasts checked",
          "color_class": "warning" if off else "neutral", "icon": "check-circle",
          "tooltip": f"The width is adjusted after every miss until this comes out near {cover:.0f}%, so it would on "
                     f"any series. What can go wrong is where it holds. By the band the forecast was made in: "
@@ -360,18 +358,17 @@ def reading_cards(mood_df: pd.DataFrame, window_df: pd.DataFrame, *, H: int, cov
                     f"cone {_pct(rec_w['cover'])} over {rec_w['n']:,}. Amber when the cone is more than "
                     f"3 points off its target."},
         {"label": "Risk", "value": f"±{sH:.1f} pts",
-         "subtext": f"One standard {H}-session move · {words['risk']} · {words['momentum']}",
+         "subtext": f"A usual {H}-session move · {words['risk']} · {words['momentum']}",
          "color_class": "warning" if words["risk_hot"] else "neutral", "icon": "activity",
-         "tooltip": "Risk is the score's own one-session changes, blended over 5, 22 and 252 sessions. "
-                    "Where it stands among its last 500 readings: calm, normal or stressed (thirds). "
-                    "Momentum: whether it rose or fell more than 10% over one horizon."},
+         "tooltip": "How much the score itself has been moving from one session to the next, over 5, 22 and 252 sessions together. "
+                    "Calm, normal or stressed: the lowest, middle or highest third of its last 500 readings. "
+                    f"Rising or falling: by more than 10% over {H} sessions."},
         {"label": "Trend", "value": f"{words['trend']} {fmt.num(words['trend_sigma'], 1, signed=True)}σ",
          "subtext": f"Ladder {words['ladder']} · {max(2, H // 2)}, {H}, {2 * H}, {4 * H} sessions",
          # Read and coloured as the tape is: by the line on screen. Up is emerald.
          "color_class": "success" if tr == 0 else "danger" if tr == 2 else "neutral",
          "icon": {"up": "trending-up", "down": "trending-down"}.get(words["trend"], "move-horizontal"),
-         "tooltip": "Trend: the line's move on screen over 63, 126 and 252 sessions, each in units of the "
-                    "move today's risk says is usual, averaged. The axis is reversed, so up means the score "
-                    "fell. Up past +0.5σ, down past −0.5σ. Ladder: how many of four horizons closed "
-                    "outside their own cone, counted above or below as the reversed axis draws it."},
+         "tooltip": "The way the line runs on the chart. It is drawn upside down, so up means that the score fell. The move over 63, "
+                    "126 and 252 sessions is measured against what is usual at today's risk (σ), and averaged: up past +0.5σ, "
+                    "down past −0.5σ. Ladder: how many of four horizons ended outside their own cone, above or below on the chart."},
     ]

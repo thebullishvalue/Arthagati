@@ -31,7 +31,6 @@ from ui.components import (
     render_kpi_strip,
     chance_id,
     render_chance_request,
-    render_note,
     render_section_header,
     render_table_panel,
 )
@@ -48,24 +47,23 @@ def _reach() -> str:
     small, _, large = val.POWER
     return (f"Suppose NIFTY really earned {small}% a year more whenever it was 20% cheap: on this much history the test "
             f"would notice {val.POWER[small]:.0%} of the time. At {large}% a year it would, {val.POWER[large]:.0%} of the "
-            "time. So a miss rules out a very large effect and little else.")
+            "time (measured for PE Only). So a miss rules out a very large effect and little else.")
 
 
 def _verdict_card(r: dict) -> tuple[str, str]:
     """(title, body) for the verdict. Every claim in it is computed from the report."""
     v = r["verdict"]
-    horizons = ", ".join(f"+{h}D" for h in r["validated_horizons"])
+    horizons = fmt.horizons(r["validated_horizons"])
     share = r["p_value"]
     if v == val.VERDICT_INSUFFICIENT:
         shortest = min(val.VERDICT_HORIZONS)
         return "Not enough data to test", (
-            f"The sheet has {r['n_scored']:,} scored rows, about "
-            f"{r['n_scored'] / shortest:.1f} independent {shortest}-day windows. A verdict needs "
-            f"{val.MIN_INDEPENDENT_WINDOWS:.0f}: overlapping windows make a short history look "
+            f"The sheet has {r['n_scored']:,} scored days: {fmt.num(r['n_scored'] / shortest, 1)} windows of {shortest} sessions end to end. "
+            f"A verdict needs {val.MIN_INDEPENDENT_WINDOWS:.0f}. Windows that overlap make a short history look "
             "like far more evidence than it is.")
-    ranked = (f"mean Spearman rho <strong>{fmt.rho(r['rho'])}</strong> over {horizons}, on all {r['n_scored']:,} scored days")
+    ranked = (f"an average rho of <strong>{fmt.rho(r['rho'])}</strong> over {horizons}, on all {r['n_scored']:,} scored days")
     chance = "" if not r["n_markets"] else (
-        f"The same engine run on {r['n_markets']:,} markets nothing predicts averages <strong>{fmt.rho(r['chance_rho'])}</strong>.")
+        f"The same engine run on {r['n_markets']:,} random markets, which nothing predicts, averages <strong>{fmt.rho(r['chance_rho'])}</strong>.")
     if v == val.VERDICT_NO_EDGE:
         return "No edge", f"The score ranked NIFTY's next returns the wrong way round: {ranked}. {chance}"
     if v == val.VERDICT_UNTESTED:
@@ -119,9 +117,8 @@ def _run_validation(mood_df: pd.DataFrame, pe: np.ndarray, _chance, chance_id: t
 def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, chance, on_ask, picked: bool = False) -> None:
     if mood_df is None or mood_df.empty or "NIFTY" not in mood_df.columns:
         render_empty_state(
-            "No engine output to validate",
-            "The holdout is cut from the engine's own frame, so there is nothing to "
-            "score until a run completes.",
+            "Nothing to test yet",
+            "There is no Mood Score. Press Refresh data in the rail.",
             eyebrow="Not scored")
         return
 
@@ -137,41 +134,48 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, chance, on_ask, picked: 
     render_section_header(
         "Verdict",
         "How well the score ranks what NIFTY does next, on every scored day at once, against "
-        "random markets and against the PE ratio with no engine. Re-scored on every run.",
+        "random markets and against the PE ratio with no engine.",
         icon="shield",
         accent="emerald",
     )
     render_kpi_strip([
         {"label": "Rho", "value": fmt.rho(r["rho"]),
          "subtext": f"{r['n_scored']:,} scored days",
-         "color_class": "neutral" if r["rho"] > 0 else "danger", "icon": "target"},
+         "color_class": "danger" if r["rho"] <= 0 else "neutral", "icon": "target",
+         "tooltip": "How well the score put NIFTY's next returns in order (Spearman's rank correlation): 0 is no order, +1 a "
+                    "perfect one, below 0 the wrong way round. The average over the horizons in the verdict."},
         {"label": "Significance", "value": f"p {fmt.pvalue(r['p_value'])}",
          "subtext": (f"{r['n_markets']:,} random markets average {fmt.rho(r['chance_rho'])}"
                      if r["n_markets"] else "chance not measured for this set"),
-         "color_class": "success" if p_ok and not picked else "warning", "icon": "shield"},
-        {"label": "vs −PE baseline",
-         "value": fmt.rho(margin) if np.isfinite(margin) else "—",
+         "color_class": "success" if p_ok and not picked else "warning", "icon": "shield",
+         "tooltip": "The share of random markets where the same engine did at least as well. Read it as it stands only for a "
+                    "model you did not pick by its results: the best of several is too good."},
+        {"label": "Lead over PE alone",
+         "value": fmt.rho(margin),
          "subtext": f"PE alone {fmt.rho(r['baseline_rho'])}",
          "color_class": ("neutral" if not np.isfinite(margin) else
                          "success" if r["verdict"] == val.VERDICT_ABOVE else "warning"),
-         "icon": "zap"},
+         "icon": "zap",
+         "tooltip": "The score's rho less that of the PE ratio with no engine, where a low PE counts as good."},
         {"label": "Holdout rho", "value": fmt.rho(r["holdout_rho"]),
-         "subtext": f"by chance {fmt.rho(r['holdout_chance'])} · p {fmt.pvalue(r['holdout_p'])}",
+         "subtext": (f"by chance {fmt.rho(r['holdout_chance'])} · p {fmt.pvalue(r['holdout_p'])}" if r["n_markets"]
+                     else "chance not measured for this set"),
          "color_class": "neutral", "icon": "chart",
          "tooltip": f"The last {r['n_holdout']:,} rows, from {fmt.when(pd.Timestamp(r['holdout_start']))}, ranked inside "
                     f"{val.N_BLOCKS} blocks. The recent record, not the verdict: blocks this short miss even a large "
                     "effect, and they reward any score that falls when price falls."},
-        {"label": "Indep. windows", "value": fmt.num(r["independent_windows"], 1),
-         "subtext": f"gate at {val.MIN_INDEPENDENT_WINDOWS:.0f}",
-         "color_class": "neutral" if enough else "warning", "icon": "layers"},
+        {"label": "Separate windows", "value": fmt.num(r["independent_windows"], 1),
+         "subtext": f"at least {val.MIN_INDEPENDENT_WINDOWS:.0f} needed",
+         "color_class": "neutral" if enough else "warning", "icon": "layers",
+         "tooltip": f"How many windows of {max(r['validated_horizons'] or r['horizons'])} sessions, the longest scored, fit end to end in the "
+                    "scored days. That, not the number of days, is how much evidence there is."},
         {"label": "Verdict", "value": r["verdict"],
-         "subtext": "chance, then PE alone",
+         "subtext": "against chance, then PE alone",
          "color_class": _verdict_tone(r["verdict"]), "icon": "check-circle"},
     ], max_cols=6)
 
     # ── 2 · ANCHOR ────────────────────────────────────────────────────────
-    validated = ", ".join(f"+{h}D" for h in r["validated_horizons"]) or "none"
-    descriptive = ", ".join(f"+{h}D" for h in r["descriptive_horizons"])
+    validated = fmt.horizons(r["validated_horizons"]) or "no horizon"
 
     title, body = _verdict_card(r)
     render_interpretation_card(title, body, color=_verdict_tone(r["verdict"]))
@@ -179,18 +183,10 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, chance, on_ask, picked: 
     if chance is None:
         render_chance_request(on_ask, key="val-chance")
 
-    render_note(
-        f"The verdict uses <strong>{validated}</strong>"
-        + (f"; <strong>{descriptive}</strong> is shown below but not tested" if descriptive else "")
-        + (f". The random markets were measured on the sheet to {fmt.when(pd.Timestamp(chance.measured))}" if chance else "")
-        + ". Read the p as it stands only for a model you did not pick by its results: the best p of "
-          "several is too good, and Measured's columns were chosen on part of these days.")
-
     # ── 3 · DETAIL ────────────────────────────────────────────────────────
     render_section_header(
         "Rho by Horizon",
-        "The engine beside the PE ratio alone, on the same days. Horizons outside the "
-        "verdict are dimmed.",
+        "The engine beside the PE ratio alone, on the same days.",
         icon="bar-chart",
         accent="cyan",
     )
@@ -198,9 +194,9 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, chance, on_ask, picked: 
     hs = sorted(per)
     validated_set = set(r["validated_horizons"])
     base = {int(k): float(v) for k, v in r["baseline_per_horizon"].items()}
-    x = [f"+{h}D{'' if h in validated_set else ' *'}" for h in hs]
+    x = [f"{h}{'' if h in validated_set else ' *'}" for h in hs]
     fig = go.Figure()
-    for name, vals, colour in (("Mood Score", per, "accent"), ("−PE, no engine", base, "slate")):
+    for name, vals, colour in (("Mood Score", per, "accent"), ("PE alone, no engine", base, "slate")):
         if not vals:
             continue
         fig.add_trace(go.Bar(
@@ -210,13 +206,14 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, chance, on_ask, picked: 
             text=[fmt.rho(vals[h], 2) for h in hs], textposition="outside",
             # The label may draw past the plot, and the axis keeps headroom so it never has to.
             cliponaxis=False,
-            hovertemplate=name + " · %{x}<br>Rho: %{y:.3f}<extra></extra>"))
+            customdata=hs, hovertemplate=name + " · next %{customdata} sessions<br>Rho: %{y:.3f}<extra></extra>"))
     fig.add_hline(y=0, line_color=grid_rgba(0.11), line_width=1)
     # A label keeps its 12px or is not drawn: on a phone Plotly shrank these past reading. The hover has each value.
     fig.update_layout(uniformtext=dict(minsize=12, mode="hide"))
     fig.update_layout(**chart_layout(height=340, show_legend=True))
     fig.update_layout(hovermode="closest", barmode="group", bargap=0.45, bargroupgap=0.08)
-    style_axes(fig, y_title="Spearman rho")
+    style_axes(fig, y_title="Rho", x_title="Sessions ahead")
+    fig.update_xaxes(type="category")          # "20" is a name here, not a place on a scale
     _all = [*per.values(), *base.values(), 0.0]
     _lo, _hi = min(_all), max(_all)
     _pad = (_hi - _lo or 1.0) * 0.16
@@ -226,14 +223,15 @@ def render(mood_df: pd.DataFrame, raw_df: pd.DataFrame, chance, on_ask, picked: 
         fig, key="val-horizons",
         context=f"{r['n_scored']:,} scored days · verdict on {validated}",
         chip=(r["verdict"].upper(), _verdict_tone(r["verdict"])),
-        footer="Asterisk: outside the verdict.",
+        footer="PE alone counts a low PE as good. Asterisk, and dimmed: not part of the verdict."
+               + (f" The random markets were measured on the sheet to {fmt.when(pd.Timestamp(chance.measured))}." if chance else ""),
     )
     render_table_panel(
-        pd.DataFrame([{"Horizon": f"+{h}D", "Mood Score": per[h],
-                       "−PE alone": base.get(h, np.nan), "Margin": per[h] - base.get(h, np.nan),
-                       "Status": "In the verdict" if h in validated_set else "Descriptive"}
+        pd.DataFrame([{"Sessions ahead": h, "Mood Score": per[h],
+                       "PE alone": base.get(h, np.nan), "Lead over PE": per[h] - base.get(h, np.nan),
+                       "Verdict": "Counted" if h in validated_set else "Not counted"}
                       for h in hs]),
-        key="val-horizon-table", label_col="Horizon",
-        context="One row per evaluated forward window",
-        sign_color_cols={"Margin"}, precision=3, max_height=240,
+        key="val-horizon-table", label_col="Sessions ahead",
+        context="Rho at each horizon",
+        sign_color_cols={"Lead over PE"}, precision=3, col_precision={"Sessions ahead": 0}, max_height=240,
     )

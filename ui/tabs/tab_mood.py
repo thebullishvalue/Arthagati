@@ -56,7 +56,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from config import (
-    ANUMAAN_COVER, ANUMAAN_H, ANUMAAN_TOUCH, WT_OB_LEVEL_1, WT_OB_LEVEL_2,
+    ANUMAAN_COVER, ANUMAAN_H, ANUMAAN_TOUCH, REVERSION_LAG, WT_OB_LEVEL_1, WT_OB_LEVEL_2,
 )
 from ui import anumaan_pane as anp
 from ui import format as fmt
@@ -64,7 +64,7 @@ from ui import signals as sig
 from ui.components import (
     render_chart_panel,
     render_kpi_strip,
-    render_note,
+    render_empty_state,
     render_section_header,
     render_table_panel,
 )
@@ -116,20 +116,22 @@ def _state_cards(mood_df: pd.DataFrame) -> list[dict]:
         {"label": "Half-life", "value": fmt.num(last.get("Half_Life"), 0),
          "subtext": "Sessions for the score to lose half its distance",
          "color_class": "neutral", "icon": "cpu",
-         "tooltip": "Measured on the score itself, by how much of its distance is left 60 sessions later."},
+         "tooltip": f"Its distance from the level it returns to. Measured by how much of that is left {REVERSION_LAG} sessions later."},
         {"label": "Returns to", "value": fmt.num(last.get("Centre"), 1, signed=True),
          "subtext": "The level it drifts back towards",
-         "color_class": "neutral", "icon": "target"},
+         "color_class": "neutral", "icon": "target",
+         "tooltip": "Worked out from the score's whole history with the half-life. The dotted path on the chart runs to it."},
         {"label": "Filtered score", "value": fmt.num(last.get("Smoothed_Mood_Score"), 1, signed=True),
-         "subtext": f"The Kalman filter's reading; the score is {fmt.num(last['Mood_Score'], 1, signed=True)}",
-         "color_class": "neutral", "icon": "activity"},
+         "subtext": f"With day-to-day noise taken out; the score is {fmt.num(last['Mood_Score'], 1, signed=True)}",
+         "color_class": "neutral", "icon": "activity",
+         "tooltip": "A Kalman filter's estimate of the score. The shaded band on the chart is how sure the filter is of it."},
         {"label": "Average, 5 years" if long_enough else "Average",
          "value": fmt.num((recent if long_enough else scored).mean(), 1, signed=True),
          "subtext": (f"{fmt.num(scored.mean(), 1, signed=True)} over the whole history" if long_enough else
                      "over the scored history"),
          "color_class": "neutral", "icon": "bar-chart",
-         "tooltip": "The score compares valuation with its own past, so after years of cheaper readings than before, "
-                    "its zero is not the middle of the recent ones. Read a band beside this figure."},
+         "tooltip": "The score compares valuation with its own past, so years of cheaper or dearer readings than before move the "
+                    "middle of the recent ones away from zero. Read a band beside this figure."},
     ]
 
 
@@ -182,7 +184,7 @@ def _window_stats(df: pd.DataFrame) -> pd.DataFrame:
             "Last": float(arr[int(np.max(np.flatnonzero(finite)))]),
             "High": float(vals[hi]), "High on": pd.Timestamp(dates[hi]).date(),
             "Low": float(vals[lo]), "Low on": pd.Timestamp(dates[lo]).date(),
-            "Mean": float(np.nanmean(vals)), "Sigma": float(np.nanstd(vals)),
+            "Average": float(np.nanmean(vals)), "Standard deviation": float(np.nanstd(vals)),
         })
     return pd.DataFrame(rows)
 
@@ -211,16 +213,14 @@ def render(mood_df, *, timeframes, ou_proj_sessions) -> None:
     # ── 2 · ANCHOR ────────────────────────────────────────────────────────
     render_section_header(
         "Mood Score & Studies",
-        "The score inside its Kalman filter's band, with NIFTY behind it; under it, Anumaan's "
-        "surprise pane (how far the score moved against what it was forecast to move, with its "
-        "trend and risk tapes), and a WaveTrend on the score itself. Bearish is plotted ABOVE "
-        "the axis on every signal pane.",
+        "The score and its filter's band, with NIFTY behind. Under it, Anumaan: how far the score moved "
+        "against how far it was forecast to, with strips for trend and risk. Last, WaveTrend, an oscillator "
+        "made from the score. All three are drawn upside down: Bearish is at the top.",
         icon="activity",
     )
 
     if df.empty:
-        render_note("No observations in this window. Select a longer one on the panel "
-                    "header, or check that the sheet carries rows for this period.")
+        render_empty_state("Nothing to draw", "The sheet has no scored day.", eyebrow="Empty window")
         return
 
     show_wt = "WT1" in df.columns and "WT2" in df.columns
@@ -399,17 +399,17 @@ def render(mood_df, *, timeframes, ou_proj_sessions) -> None:
         scored = (mood_df[~mood_df["Is_Warmup"].astype(bool)] if "Is_Warmup" in mood_df.columns else mood_df)
         if len(scored):
             inside = scored["Mood_Score"].between(scored["Confidence_Lower"], scored["Confidence_Upper"]).mean()
-            held = f"Filter band: the score has been inside it on {inside * 100:.0f}% of days. "
+            held = f"The score has been inside the filter's band on {inside * 100:.0f}% of all days. "
     mood_label, mood_tone = sig.mood_state(float(last["Mood_Score"]))
     render_chart_panel(
         fig, key="mood-stack",
-        units=f"Path {n_proj} sessions" if drawn else "",
+        units=f"path {n_proj} sessions" if drawn else "",
         chip=(mood_label, _TONE[mood_tone]),
         window=True,
         footer=f"{fmt.when(df['DATE'].iloc[0])} — {fmt.when(df['DATE'].iloc[-1])} · "
-               f"{len(df):,} observations · Anumaan: {ANUMAAN_H}-session horizon, "
-               f"{ANUMAAN_COVER:.0f}% landing band. {held}"
-               "Reversion path: the score's usual drift back, not a forecast of NIFTY.",
+               f"{len(df):,} sessions · Anumaan looks {ANUMAAN_H} sessions ahead, with an "
+               f"{ANUMAAN_COVER:.0f}% band. {held}"
+               "Dotted: the score's usual drift back, not a forecast of NIFTY.",
     )
 
     # ── 2b · ANUMAAN READING ─────────────────────────────────────────────
@@ -419,9 +419,8 @@ def render(mood_df, *, timeframes, ou_proj_sessions) -> None:
     if anp.available(mood_df):
         render_section_header(
             "Anumaan Reading",
-            f"anumaan.pine on the Mood Score. How far the score can go in {ANUMAAN_H} sessions, "
-            "as a range. Its width is learned from its own misses until it holds "
-            f"{ANUMAAN_COVER:.0f}% of the time, so the record shows that the learning works, not "
+            f"How far the score may move in {ANUMAAN_H} sessions, as a range. Its width is learned from its own "
+            f"misses until it holds {ANUMAAN_COVER:.0f}% of the time, so the record shows that the learning works, not "
             "that the score can be forecast.",
             icon="target",
             accent="cyan",
@@ -439,29 +438,28 @@ def render(mood_df, *, timeframes, ou_proj_sessions) -> None:
     )
     render_table_panel(
         _window_stats(df), key="mood-stats",
-        label_col="Series", sign_color_cols={"Last", "High", "Low", "Mean"},
-        col_precision={"Last": 2, "High": 2, "Low": 2, "Mean": 2, "Sigma": 2},
+        label_col="Series", sign_color_cols={"Last", "High", "Low", "Average"},
+        col_precision={"Last": 2, "High": 2, "Low": 2, "Average": 2, "Standard deviation": 2},
         max_height=160,
     )
 
     # ── 4 · EVENTS ────────────────────────────────────────────────────────
     render_section_header(
         "Crossover Log",
-        "The WaveTrend crossovers the stack above marks with triangles, with the score and "
-        "NIFTY at the time. Events, not calls: what NIFTY did after them has not differed "
+        "The WaveTrend crossovers marked with triangles on the chart above, with the score and "
+        "NIFTY on the day. Events, not calls: what NIFTY did after them has not differed "
         "reliably from one kind to the other.",
         icon="layers",
         accent="emerald",
     )
-    log = _signal_log(df)
+    log, crossed = _signal_log(df), int((df["WT_Turn"] != 0).sum())
     if log.empty:
-        render_note("No WaveTrend crossovers in this window. They are sparse by "
-                    "construction \u2014 widen the window on the panel above to look "
-                    "further back.")
+        render_empty_state("No crossover in this window", "Choose a longer window on the chart above to look further back.",
+                           eyebrow="Nothing to list")
     else:
         render_table_panel(
             log, key="mood-signals",
-            context=f"{tf} window \u00b7 {len(log)} shown",
+            context=f"{tf} window \u00b7 " + (f"newest {len(log)} of {crossed}" if crossed > len(log) else f"{crossed} in all"),
             sign_color_cols={"Mood"},
             col_precision={"Mood": 1, "NIFTY": 0},
             label_col="Date", max_height=340,

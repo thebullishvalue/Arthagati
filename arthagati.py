@@ -120,7 +120,6 @@ for attempt in boot.attempts():
             ANUMAAN_TOUCH,
             ANUMAAN_ETA,
             OU_PROJ_SESSIONS,
-            STALE_DATA_DAYS,
             MOOD_BAND_INNER,
             MOOD_BAND_OUTER,
         )
@@ -1108,8 +1107,8 @@ def _calculate_historical_mood_impl(df, dependent_vars=None):
     # MOOD_BAND_OUTER sits near the 2nd/98th percentile of the long-run
     # distribution, so all five classes are attainable while the extremes
     # stay genuinely rare.
-    moods = np.where(mood_scores > MOOD_BAND_OUTER, 'Very Bullish',
-            np.where(mood_scores > MOOD_BAND_INNER, 'Bullish',
+    moods = np.where(mood_scores >= MOOD_BAND_OUTER, 'Very Bullish',
+            np.where(mood_scores >= MOOD_BAND_INNER, 'Bullish',
             np.where(mood_scores > -MOOD_BAND_INNER, 'Neutral',
             np.where(mood_scores > -MOOD_BAND_OUTER, 'Bearish', 'Very Bearish'))))
 
@@ -1595,8 +1594,8 @@ def _compute_engine_output(
         console.end_phase("Sentiment Engine")
         on_failure()
         _hidden_pages(lambda: render_empty_state(
-            "The sentiment engine returned nothing",
-            "The engine produced no mood scores from these predictors, so there is nothing to show.",
+            "No score produced",
+            "The engine gave no Mood Scores from these columns, so there is nothing to show.",
             eyebrow="Engine failed",
             action_label="Press Refresh data in the rail, or choose another predictor profile",
         ), failed="the engine returned nothing")
@@ -1814,9 +1813,8 @@ def _render_rail(available_predictors: list[str] | None) -> None:
                         len(resolve_profile(k, available_predictors)[0]) or ""))))
                 ),
                 label_visibility="collapsed",
-                help="Preset predictor mixes. Custom opens the column picker on "
-                     "Configuration, which also carries each preset's recorded "
-                     "measurement.",
+                help="Which columns the engine reads beside PE and Earnings Yield. The number is how many. "
+                     "Custom opens the column picker on Configuration, where each profile's record is.",
             )
             # Act only on a change the user made, i.e. a value other than the one
             # the selector was opened at.
@@ -1915,7 +1913,7 @@ def main():
                   "Something unexpected went wrong while reading the sheet. The detail is in the app's log.")
         usage.event("source", "failed", "sheet", since=run_t0, why=_redact(exc))
         _hidden_pages(lambda: render_empty_state(
-            "The data could not be loaded", reason, eyebrow="Ingestion failed",
+            "Sheet not read", reason, eyebrow="Ingestion failed",
             action_label="Press Refresh data in the rail to try again"), failed="the sheet could not be read")
         st.stop()
     console.success(f"Loaded {len(raw_df):,} rows × {len(raw_df.columns)} columns")
@@ -1949,8 +1947,7 @@ def main():
 
     latest = mood_df.iloc[-1]
     latest_date = raw_df["DATE"].max()
-    today_ist = datetime.now(pytz.timezone("Asia/Kolkata")).date()
-    data_age = (pd.Timestamp(today_ist) - latest_date).days
+    behind = sessions_between(latest_date, last_closed_day())
     selected_tf = st.session_state.get("tf_selected", "1Y")
 
     console.summary("Pipeline summary", {
@@ -1966,7 +1963,7 @@ def main():
 
     _render_rail(available_predictors)
     # Freshness and the as-of date are the command bar's chip; the rail holds controls only.
-    _status_label, _status_tone = fmt.age_label(sessions_between(latest_date, last_closed_day()))
+    _status_label, _status_tone = fmt.age_label(behind)
 
     # ─── Notices: computed once, rendered under the command bar ────────────
     # These used to render as full-width boxes at the very top of the page,
@@ -1974,13 +1971,13 @@ def main():
     # most needed scrutiny. One row each, severity on the left rule, and now
     # BELOW the thing they qualify rather than above it.
     notices: list[dict] = []
-    if data_age > STALE_DATA_DAYS:
-        console.warning(f"Stale data — last point is {latest_date.date()} ({data_age}d old)")
+    if behind > fmt.STALE_AFTER:       # the same count and limit as the badge; calendar days called a long weekend stale
+        console.warning(f"Stale data — last point is {latest_date.date()} ({behind} sessions behind)")
         notices.append({
             "kind": "warning", "title": "Stale data",
-            "body": f"The last observation is {fmt.when(latest_date)} — {data_age} days old. "
-                    "Every reading on this screen describes that date, not the current "
-                    "market. Update the source sheet, then press Refresh data.",
+            "body": f"The sheet ends on {fmt.when(latest_date)}, {behind} trading sessions ago. "
+                    "Every reading describes that date, not the market now. "
+                    "Update the sheet, then press Refresh data.",
         })
     _pe = _pe_notice(raw_df)
     if _pe:
@@ -1988,10 +1985,10 @@ def main():
         notices.append(_pe)
     _warm = warmup_note(mood_df)
     if _warm:
-        notices.append({"kind": "info", "title": "Warm-up rows present", "body": _warm})
+        notices.append({"kind": "info", "title": "Too little history yet", "body": _warm})
 
     # ─── Page shell ────────────────────────────────────────────────────────
-    def _shell() -> None:
+    def _shell(window: bool = False) -> None:
         """The page chrome, identical on every page.
 
         Order is fixed and means something: the TAPE (the world) sits above the
@@ -2010,7 +2007,7 @@ def main():
                          "neg": "danger"}.get(_status_tone, "neutral"),
             meta_items=[
                 ("Mood", f"{_mood:+.1f}"),
-                ("Window", selected_tf),
+                *([("Window", selected_tf)] if window else []),      # only the Mood Engine is cut to it
                 ("As of", fmt.when(latest_date, "%d %b %Y")),
             ],
         )
@@ -2028,10 +2025,10 @@ def main():
         except Exception as exc:                       # noqa: BLE001 — boundary
             usage.broken(name, exc)
             render_empty_state(
-                f"{name} could not be rendered",
-                str(exc),
+                f"{name} not drawn",
+                "Something went wrong while this page was being drawn. Nothing was changed. The detail is in the app's log.",
                 eyebrow="Page error",
-                action_label="Try Refresh data, or a different predictor profile",
+                action_label="Press Refresh data in the rail, or choose another predictor profile",
             )
 
     # What Validation and Analogs test against. Shipped for the profiles. For any other set it is measured only when
@@ -2060,7 +2057,7 @@ def main():
     # ─── Pages — thin wrappers. None recomputes the pipeline above. ────────
     def _page_mood() -> None:
         with usage.drawing("Mood Engine"):
-            _shell()
+            _shell(window=True)
             _safe("Mood Engine", lambda: render_mood(
                 mood_df, timeframes=TIMEFRAMES,
                 ou_proj_sessions=OU_PROJ_SESSIONS))

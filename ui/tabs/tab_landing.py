@@ -76,34 +76,29 @@ from ui.components import (
 #: one baseline. Same call ``_OUTCOMES`` below already makes.
 _SYSTEM_PANELS = (
     ("mood", "MOOD", "The claim · valuation",
-     "Scores where the market sits against its own recent history, anchored to the PE "
-     "ratio and Earnings Yield, through five causal layers: decay-weighted rank "
-     "correlation, weights that follow it, a decay-weighted percentile, an "
-     "Ornstein-Uhlenbeck fit, and a Kalman filter. It moves AGAINST recent price by "
-     "construction — cheap scores high — so a falling score during a rally is the "
-     "instrument working, not failing.",
-     (("Weights", f"Decay-Spearman · {CORR_HALF_LIFE}d half-life"),
-      ("Normalisation", "Ornstein-Uhlenbeck"),
-      ("Filter", f"Kalman · {KALMAN_HALF_LIFE}d fading memory"))),
+     "Scores how cheap the market is against its own recent past, from the PE ratio and Earnings Yield, and from other "
+     "columns of the sheet if you choose them. After the first year, each day uses only what was known by then. Cheap scores high, so the "
+     "score tends to fall while prices rise: that is how it is meant to work.",
+     (("Weights", f"{CORR_HALF_LIFE}-session half-life"),
+      ("Scale", "Ornstein-Uhlenbeck"),
+      ("Filter", f"Kalman · {KALMAN_HALF_LIFE}-session half-life"))),
 
     ("anumaan", "ANUMAAN", "The range · learned cone",
-     "anumaan.pine on the Mood Score. It forecasts how far the score can move over "
-     f"the next {ANUMAAN_H} sessions as an {ANUMAAN_COVER:.0f}% cone, learns the cone's "
-     "width from its own misses rather than assuming it, and shows where that has held "
-     "and where it has not. It does not call direction: the cone is a range, "
-     "and the surprise against it is measured, not predicted.",
+     f"Says how far the score may move over the next {ANUMAAN_H} sessions, as a range that should hold it "
+     f"{ANUMAAN_COVER:.0f}% of the time. It learns the width from its own misses, and shows how often the range has held. "
+     "It does not say which way the score will go.",
      (("Horizon", f"{ANUMAAN_H} sessions"),
-      ("Cone", f"{ANUMAAN_COVER:.0f}%, widths learned from misses"),
-      ("Risk", "5 / 22 / 252-session variance blend"))),
+      ("Cone", f"{ANUMAAN_COVER:.0f}%, width learned from misses"),
+      ("Risk", "5, 22 and 252 sessions together"))),
 
-    ("precedent", "PRECEDENT", "The record · what each band was followed by",
+    ("precedent", "PRECEDENT", "The record · by band",
      "Sorts every past day into the band the score was read in on that day and reports what NIFTY did "
      "next, by band, beside all days over the same history. The labels claim an order, Bullish ahead of "
-     "Bearish, and the page tests it against markets nothing predicts. "
-     "It reports the order, not a forecast: the level of any band's return moves with the era.",
+     "Bearish, and the page tests that against random markets. "
+     "It is not a forecast: how much any band returned has changed from one era to the next.",
      (("Bands", f"±{MOOD_BAND_INNER}, as read on the day"),
       ("Test", "All scored days · random markets"),
-      ("Episodes", f"Breaks under {EPISODE_GAP} sessions bridged"))),
+      ("Episodes", f"End after {EPISODE_GAP} sessions away"))),
 )
 
 #: What a completed run puts on the screen. Four static cards, so ONE markdown
@@ -114,21 +109,18 @@ _SYSTEM_PANELS = (
 #: wrapper to collapse.
 _OUTCOMES = (
     ("A valuation reading",
-     "Where the market sits against its own recent history, in fixed bands so that "
-     "\u201cbullish\u201d means the same thing on every date, with a learned cone "
-     "beside it that says how far the score can move."),
+     "Where the market sits against its own recent past, in fixed bands, so that "
+     "\u201cBullish\u201d is the same score on every date, with a range "
+     "for how far the score may move."),
     ("A test of the edge",
-     "The score's rank correlation with NIFTY's next returns, against the same engine run on markets nothing predicts, and "
-     "against the negated PE ratio, with no engine at all. The verdict turns on both, and "
-     "says so when chance or PE does as well, and how large an effect it could miss."),
+     "The score's rank correlation with NIFTY's next returns, against the same engine run on random markets, and "
+     "against the PE ratio with no engine at all. The verdict turns on both."),
     ("A measured precedent",
      "What NIFTY did after each band, beside all days over the same history, with the "
-     "result of testing the bands' order against chance. The order is the claim; "
-     "the level moves with the era, and the page says so."),
+     "result of testing the bands' order against chance."),
     ("The evidence",
-     "Every selectable predictor's correlation and coverage, ranked as the engine "
-     "weights them, and the columns it will not take, "
-     "with the reason."),
+     "Every column you can choose, with how closely it follows PE and how many days it covers, and the columns the engine "
+     "does not take, with the reason."),
 )
 
 
@@ -145,20 +137,19 @@ def render_landing_page(version: str, sheet_configured: bool) -> None:
     if not sheet_configured:
         render_notice_rail([{
             "kind": "warning",
-            "title": "Data source not configured",
+            "title": "No sheet set",
             "body": "<code>ARTHAGATI_SHEET_ID</code> and <code>ARTHAGATI_SHEET_GID</code> "
-                    "are unset, so a run will fail at ingestion. Point them at the "
-                    "spreadsheet ID and worksheet GID of a sheet readable through the "
-                    "Google Visualization API, then restart.",
+                    "are not set, so a run cannot read anything. Set them to the spreadsheet's ID and the worksheet's GID, make the "
+                    "sheet readable by anyone with the link, then restart.",
         }])
 
     # ── The proposition ───────────────────────────────────────────────────
     st.markdown(
         """<div class="lede">
-  <div class="lede-claim">One score prices market sentiment against its own
-    history, a learned cone says how far it can move, and a test against chance
+  <div class="lede-claim">One score says how cheap the market is against its
+    own past, a learned range says how far the score may move, and a test against chance
     says whether NIFTY's returns have followed it.</div>
-  <div class="lede-cta">Press <strong>Run Analysis</strong> in the rail.</div>
+  <div class="lede-cta">Press <strong>Run analysis</strong> in the rail.</div>
 </div>""",
         unsafe_allow_html=True,
     )
@@ -167,9 +158,8 @@ def render_landing_page(version: str, sheet_configured: bool) -> None:
     # ── The three engines, as panels ──────────────────────────────────────
     render_section_header(
         "Engines",
-        "Three readings of the same market, in the order the argument runs: one "
-        "makes the claim, one bounds how far it can move, one checks it against "
-        "history without depending on the engine being right.",
+        "One makes the claim, one says how far it may move, and one checks it against "
+        "what NIFTY did next.",
         icon="cpu",
     )
     st.markdown(
@@ -197,25 +187,21 @@ def render_landing_page(version: str, sheet_configured: bool) -> None:
 
     render_section_header(
         "Inputs & Scope",
-        f"Measured on the reference sheet {ctx['measured_date']}: {ctx['rows']:,} rows "
-        f"spanning {ctx['span']}, tested on "
+        f"The records were measured on {ctx['measured_date']}: {ctx['rows']:,} days, "
+        f"{ctx['span']}, tested over the next "
         f"{ctx['validated_on']} against {ctx['markets']:,} random markets.",
         icon="database",
     )
     render_kpi_strip(
         [
             {"label": "Predictor Profiles", "value": str(len(PREDICTOR_PROFILES)),
-             "subtext": "Each carrying the rank correlation it "
-                        "achieved on the reference sheet, alongside the no-engine "
-                        "baseline it has to beat"},
+             "subtext": "Each with the record it had when measured, beside PE alone with no engine"},
             {"label": "Default Profile", "value": PREDICTOR_PROFILES[DEFAULT_PROFILE]["label"],
-             "subtext": "PE and Earnings Yield, no predictors. The other profiles add macro, "
-                        "breadth and valuation series. Columns computed from NIFTY's price "
-                        "are withheld"},
-            {"label": "Daily History Per Run", "value": "~20y",
-             "subtext": f"Walk-forward throughout: statistics for a segment are "
-                        f"estimated on data through the previous checkpoint, "
-                        f"rebalanced every {CORR_REBALANCE_PERIOD} days"},
+             "subtext": "PE and Earnings Yield, no other column. The other profiles add rates, "
+                        "breadth and valuation. Columns computed from NIFTY's price "
+                        "are not offered"},
+            {"label": "Weights Renewed", "value": f"{CORR_REBALANCE_PERIOD} sessions",
+             "subtext": "How often the engine works out again how much each column counts, from earlier days only"},
         ],
         max_cols=3,
         key="landing-inputs",
@@ -224,8 +210,7 @@ def render_landing_page(version: str, sheet_configured: bool) -> None:
     # ── Run outputs ────────────────────────────────────────────────
     render_section_header(
         "Run Outputs",
-        "Four things land on screen when a run finishes, and each one is stated "
-        "with the reason it can be trusted or the reason it cannot.",
+        "What you can read once a run finishes.",
         icon="target",
     )
     st.markdown(

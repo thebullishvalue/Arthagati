@@ -48,7 +48,7 @@ def num(v, dp: int = 2, signed: bool = False) -> str:
     """A plain decimal. ``signed`` forces an explicit + on positives."""
     if _isnull(v):
         return DASH
-    return _m(f"{float(v):{'+' if signed else ''}.{dp}f}")
+    return _m(f"{round(float(v), dp) + 0.0:{'+' if signed else ''}.{dp}f}")      # + 0.0: a rounded nothing has no minus sign
 
 
 def pct(v, dp: int = 1, signed: bool = True) -> str:
@@ -106,6 +106,12 @@ def pvalue(v) -> str:
     return "< 0.001" if p < 0.001 else f"{p:.3f}"
 
 
+def horizons(hs) -> str:
+    """Horizons in words: [20, 60, 125] → "20, 60 and 125 sessions". Never "+60D", which reads as days of the calendar."""
+    hs = [str(int(h)) for h in hs]
+    return "" if not hs else (hs[0] if len(hs) == 1 else ", ".join(hs[:-1]) + " and " + hs[-1]) + " sessions"
+
+
 def when(v, fmt: str = "%d %b %Y") -> str:
     """A date. Unambiguous by construction — day, abbreviated month, year."""
     if _isnull(v):
@@ -115,6 +121,10 @@ def when(v, fmt: str = "%d %b %Y") -> str:
     return str(v)
 
 
+#: Sessions behind after which the data is called stale: the badge and the notice share it.
+STALE_AFTER = 3
+
+
 def age_label(sessions_behind: int) -> tuple[str, str]:
     """Data freshness → (label, tone). Stale data is labelled, never hidden.
 
@@ -122,7 +132,7 @@ def age_label(sessions_behind: int) -> tuple[str, str]:
     Thursday's close read "T-3" on a Sunday after a holiday, with nothing newer to be had."""
     if sessions_behind <= 0:
         return "CURRENT", "pos"
-    if sessions_behind <= 3:
+    if sessions_behind <= STALE_AFTER:
         return f"T-{sessions_behind}", "info"
     if sessions_behind <= 10:
         return f"STALE {sessions_behind}D", "warn"

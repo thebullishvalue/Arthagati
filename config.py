@@ -23,7 +23,7 @@ from __future__ import annotations
 # IDENTITY — single source of truth for every version string in the repo
 # ══════════════════════════════════════════════════════════════════════════════
 
-VERSION      = "v2.25.2"
+VERSION      = "v2.26.0"
 PRODUCT_NAME = "Arthagati"
 COMPANY      = "@thebullishvalue"
 
@@ -220,7 +220,6 @@ ANUMAAN_ETA   = 0.02    # learning speed of the widths
 # ══════════════════════════════════════════════════════════════════════════════
 
 OU_PROJ_SESSIONS = 60    # longest reversion path drawn, in SESSIONS
-STALE_DATA_DAYS = 4      # calendar-day age before the staleness banner fires
 
 # ══════════════════════════════════════════════════════════════════════════════
 # PREDICTOR PROFILES
@@ -244,7 +243,7 @@ PROFILE_MEASUREMENT_CONTEXT: dict = {
     "scored":        4821,
     "span":          "08 Jun 2006 to 24 Dec 2026",
     "holdout":       "from 11 Nov 2021 (1,268 rows)",
-    "validated_on":  "+20D, +60D, +125D",
+    "validated_on":  "20, 60 and 125 sessions",
     "baseline_rho":  0.1397,   # -PE alone, no engine, same days
     "measured_date": "24 Dec 2026",
     "markets":       1000,
@@ -253,7 +252,7 @@ PROFILE_MEASUREMENT_CONTEXT: dict = {
 PREDICTOR_PROFILES: dict[str, dict] = {
     "pe": {
         "label":       "PE Only",
-        "blurb":       "The anchor with no predictors: the same engine reading PE and Earnings Yield alone. The default, and the baseline to hold the other sets against.",
+        "blurb":       "The engine reading PE and Earnings Yield alone, with no other column. The default: nothing in it was picked by its results.",
         "predictors":  [],
         "measured": {
             "n":              0,
@@ -269,7 +268,7 @@ PREDICTOR_PROFILES: dict[str, dict] = {
     "measured": {
         "label":       "Measured",
         "picked":      True,      # columns chosen by how they ranked returns on this sheet: its own p flatters it
-        "blurb":       "Chosen by measurement: greedy forward selection on 2006–2021 alone. Rate and liquidity variables only.",
+        "blurb":       "Four rate and liquidity columns, added one at a time by what raised the rho most on 2006 to 2021.",
         "predictors":  [
             "SPREAD_02Y",
             "US_TERM_SPREAD",
@@ -289,7 +288,7 @@ PREDICTOR_PROFILES: dict[str, dict] = {
     },
     "rates": {
         "label":       "Rates & Liquidity",
-        "blurb":       "Thematic: the policy-rate and yield-curve family, including the ones selection did not keep.",
+        "blurb":       "A theme: policy rates and bond yields, including some that Measured left out.",
         "predictors":  [
             "SPREAD_02Y",
             "US02Y",
@@ -313,7 +312,7 @@ PREDICTOR_PROFILES: dict[str, dict] = {
     },
     "broad": {
         "label":       "Broad",
-        "blurb":       "Every eligible column in the sheet. Maximum coverage, most dilution — the engine normalises weights, so weak predictors take weight from strong ones.",
+        "blurb":       "Every eligible column in the sheet. The weights share out one whole, so columns that follow PE little take weight from those that follow it closely.",
         "predictors":  None,  # resolved at runtime: all eligible columns
         "measured": {
             "n":              37,
@@ -328,7 +327,7 @@ PREDICTOR_PROFILES: dict[str, dict] = {
     },
     "valuation": {
         "label":       "Valuation & Volatility",
-        "blurb":       "Thematic: price-to-book, dividend yield, VIX, USDINR, real yield.",
+        "blurb":       "A theme: price-to-book, dividend yield, India VIX, the rupee against the dollar, and the real yield.",
         "predictors":  [
             "NIFTY50_PB",
             "NIFTY50_DY",
@@ -349,7 +348,7 @@ PREDICTOR_PROFILES: dict[str, dict] = {
     },
     "legacy_29": {
         "label":       "Legacy · v2.9",
-        "blurb":       "The v2.9.0 default. Term spreads promoted on the strength of VISION §2-I — which measurement did not support.",
+        "blurb":       "The default in version 2.9: breadth, yields, term spreads and two valuation ratios. Kept for comparison.",
         "predictors":  [
             "AD_RATIO",
             "REL_AD_RATIO",
@@ -377,7 +376,7 @@ PREDICTOR_PROFILES: dict[str, dict] = {
     },
     "classic_28": {
         "label":       "Classic · v2.8",
-        "blurb":       "The original shipped default: breadth, the full yield ladder, and two valuation ratios.",
+        "blurb":       "The first default, in version 2.8: breadth, yields from 2 to 30 years, and two valuation ratios. Kept for comparison.",
         "predictors":  [
             "AD_RATIO",
             "REL_AD_RATIO",
@@ -408,7 +407,7 @@ PREDICTOR_PROFILES: dict[str, dict] = {
     "minimal": {
         "label":       "Minimal",
         "picked":      True,      # columns chosen by how they ranked returns on this sheet: its own p flatters it
-        "blurb":       "The single strongest predictor from the univariate screen. Closest to the pure PE anchor.",
+        "blurb":       "The one column that ranked best when each was tried alone.",
         "predictors":  [
             "SPREAD_02Y",
         ],
@@ -425,7 +424,7 @@ PREDICTOR_PROFILES: dict[str, dict] = {
     },
     "breadth": {
         "label":       "Breadth Only",
-        "blurb":       "Market participation alone. Included as a contrast — it measurably underperforms, and the engine's anchors do the work.",
+        "blurb":       "How many shares take part in a move, and nothing else. A contrast: its rho is the lowest of the nine.",
         "predictors":  [
             "AD_RATIO",
             "REL_AD_RATIO",

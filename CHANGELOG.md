@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ---
 
+## [v2.26.0] — 2026-12-28
+Every line on the pages was read against the code. No score, verdict or test changes.
+### Changed
+- **Every line stands in a box.** Five notes stood loose on the page: three on Analogs, one on Validation and one on
+  Configuration. Each is now a card, a table's footer or a card's note, and choosing a profile has a panel of its own.
+- **Plain words.** "+60D" is "60 sessions", since it never meant calendar days. "−PE" is "PE alone", "Dev rho" is "Rho,
+  next 60 sessions", and "Mean" is "Average". The landing page says what each part does before it names the method.
+- **Drivers says Close, Partial and Slight.** Keep, Useful and Weak read as advice, but they only say how closely a column
+  follows PE.
+- **Notes behind the small ? where a figure needs one**, on the Mood Engine, Analogs, Drivers and Validation, and on every
+  input but one, whose panel says what it does.
+- **Which columns can be chosen** gives the real limits, 60% of days and 10 different values, in a card that wraps on a phone.
+- **"Window" is in the top bar on the Mood Engine only**, the one page it changes.
+### Fixed
+- **The old-data notice and the badge count the same days.** The notice counted calendar days and the badge trading
+  sessions, so one could call the sheet old when the other did not. Both now count sessions and speak after three.
+- **The crossover log says when it is cut short**: "newest 14 of 19". It showed 14 with no word of the rest.
+- **"Because the whole market did"** is said of a fall only when all days fell too.
+- **A chart that cannot be drawn says so in plain words.** The program's own error went on the page; it now goes to the log.
+- **No minus on nothing.** A figure that rounds to zero reads 0.0, not −0.0.
+- **p on Configuration has three decimals.** Measured's 0.049 read 0.05, the very limit it is judged against.
+
+---
+
 ## [v2.25.2] — 2026-12-28
 ### Fixed
 - **The note behind the small ? on a card is whole.** On a phone the left card's note could run off the page. A note

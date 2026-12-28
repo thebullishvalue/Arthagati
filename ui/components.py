@@ -398,8 +398,8 @@ def render_window_control(key: str = "window") -> None:
 
     picked = st.segmented_control(
         "Window", options, key=wkey, label_visibility="collapsed", on_change=_sync,
-        help="Chart window. Applies to every plot on this page; the engines "
-             "always fit on the full history.",
+        help="How far back the chart, the window statistics and the crossover log on this page go. "
+             "The engine always reads the whole history.",
     )
     if picked != choice:            # the chosen segment clicked off, or a stale state: show the choice
         del st.session_state[wkey]
@@ -1472,20 +1472,20 @@ def warmup_note(mood_df) -> str:
         if not bool(flags[-1]):
             return ""
         n = int(flags.sum())
-        return (f"Latest row is inside the correlation warm-up ({n:,} rows). Its "
-                "weights are borrowed from the first estimated checkpoint rather "
-                "than measured on data preceding it; later dates are causal.")
+        return (f"The sheet has {n:,} rows, all inside the first year or so that the engine needs to settle. Scores this "
+                "early may use weights worked out from later rows, so they are not a record of what was known on the day.")
     except (IndexError, KeyError, TypeError, ValueError):
         return ""
 
 
 def render_chance_request(on_ask, key: str) -> None:
     """For a set of columns whose chance results are not shipped: say so, and offer to measure them."""
-    render_note(
-        "Chance results ship with the nine profiles, and hold for about a year of new rows. There are none for this set of "
-        "columns on this sheet, so its record is shown without a p-value. Measuring it runs the engine 1,000 times: several minutes on a small server, and the host "
-        "may slow the app down for it.")
-    st.button("Measure chance for this set", key=key, on_click=on_ask)
+    with panel(f"form-{key}", "Chance not measured",
+               actions=lambda: st.button("Measure chance for this set", key=key, on_click=on_ask)), st.container(key=f"formbody-{key}"):
+        render_note(
+            "The app comes with chance results for its nine profiles, good for about a year of new rows. It has none for this "
+            "set of columns on this sheet, so no p-value is shown. Measuring it runs the engine 1,000 times: several "
+            "minutes on a small server, and the host may slow the app down for it.")
 
 
 def chance_id(chance) -> tuple:

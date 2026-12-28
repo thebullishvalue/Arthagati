@@ -45,7 +45,7 @@ The [README](../README.md) is the overview; this is the detail.
 │                          │  │   Mood · Anumaan · WaveTrend       │
 │  Every scored day ·      │──┤   Diagnostics · Precedent          │
 │  random markets ·        │  │   (precedent.py) ·                 │
-│  −PE to beat             │  │   Predictor assessment             │
+│  PE alone to beat        │  │   Predictor assessment             │
 └──────────────────────────┘  └────────────────────────────────────┘
 ```
 
@@ -202,8 +202,8 @@ do so better than the PE ratio it is built on? Nothing is fitted here.
 |---|---|
 | **Statistic** | Spearman rho of the score with NIFTY's next returns, over **every scored day at once**, averaged over the horizons |
 | **Against chance** | The engine, with the active predictors, run on 1,000 **random markets** (below). p is the share that rank at least as well. **One-sided**: the claim is that a high score precedes better returns, so a score that ranks them backwards has no edge however strongly it does it |
-| **Against PE** | `−PE`, "cheap is good" with no engine, scored on the same rows and horizons. The margin's p is the share of random markets where the engine leads `−PE` by at least as much |
-| **Verdict horizons** | +20D, +60D and +125D, each only when the scored days hold ≥10 independent windows of that length. The set is fixed; +250D is shown and not tested |
+| **Against PE** | PE alone, turned upside down with no engine, scored on the same rows and horizons. The margin's p is the share of random markets where the engine leads PE alone by at least as much |
+| **Verdict horizons** | 20, 60 and 125 sessions, each only when the scored days hold ≥10 independent windows of that length. The set is fixed; 250 sessions is shown and not tested |
 | **Holdout** | The last 25% of the sheet, ranked inside six blocks. Shown as the recent record, with its own chance and p. Not the verdict |
 
 **What it can find** (`tools/measure_power.py`). Random markets with a pull added: when NIFTY is 20% cheap against its
@@ -251,9 +251,9 @@ is approximate. Earnings do not react to the simulated price.
 
 | Verdict | Meaning |
 |---|---|
-| **Edge Above PE** | Beats chance, and beats `−PE` with p ≤ 0.05 |
-| **Edge Not Above PE** | Beats chance; ahead of `−PE`, but by no more than luck could give |
-| **Edge Below PE** | Beats chance; `−PE` alone does better |
+| **Edge Above PE** | Beats chance, and beats PE alone with p ≤ 0.05 |
+| **Edge Not Above PE** | Beats chance; ahead of PE alone, but by no more than luck could give |
+| **Edge Below PE** | Beats chance; PE alone does better |
 | **Not a Clean Pass** | Beats chance, but its columns were chosen, or could have been, on these returns |
 | **Not Established** | The right way round, but p above 0.05: random markets do as well too often to call it an edge. Not the same as disproved |
 | **Not Tested** | The right way round, but chance has not been measured for this set of columns |
@@ -266,7 +266,7 @@ is approximate. Earnings do not react to the simulated price.
 verdict          Not Established
 rho              +0.056   (p = 0.29, 1,000 random markets, one-sided)
 random markets   +0.000   on average
-−PE alone        +0.140
+PE alone         +0.140
 holdout rho      +0.525   (by chance +0.386, p = 0.09)
 ```
 
@@ -279,7 +279,7 @@ information (raw rhos, with no null beside them):
 
 | Signal (August 2026) | dev rho | holdout rho |
 |---|---|---|
-| `−PE` level, no engine | +0.467 | +0.549 |
+| PE alone, level, no engine | +0.467 | +0.549 |
 | PE percentile only (L3) | +0.326 | +0.543 |
 | PE+EY percentile base, no predictors | +0.327 | +0.543 |
 | Full engine, selected 4 predictors | +0.334 | +0.544 |
@@ -332,7 +332,7 @@ episodes, all in 2007–08, too few to measure alone. Warm-up rows are left out.
 fall of 10% or more. Each band is set beside **all days over the same history**: the comparison is with the
 days around it, not with a forecast.
 
-**The test.** It runs over every scored day, at Validation's verdict horizons; +250D is shown and marked descriptive.
+**The test.** It runs over every scored day, at Validation's verdict horizons; 250 sessions is shown and marked descriptive.
 The statistic is the Bullish-minus-Bearish spread over the tested horizons, each scaled by its spread of returns; its
 p-value is one-sided, against the same statistic on Validation's random markets.
 The verdict is **Order Held** when the spread is positive at every tested horizon and p ≤ 0.05; **Not a Clean Pass**
@@ -341,14 +341,14 @@ holds fewer than 20 days; **No Order** when a spread is negative; **Not Establis
 than 5% of the time. The holdout is shown beside it and not tested: it can hold a single Bearish episode.
 
 **Episodes.** A stretch in one band; a break of under 20 sessions continues it, and a stretch of under 5
-days in the band is a crossing of the edge, counted in the base rate but not as an episode. Each episode
+days in the band is a crossing of the edge, counted in the averages but not as an episode. Each episode
 carries its weight: its share of all the band's days.
 
 **Why the order and not the level.** Read as a level — "days like today returned +X%" — precedent did not
 beat the plain historical average robustly in a walk-forward test, on squared error and on CRPS. The bands' own
 averages, terciles and quintiles of the score, and terciles of PE raw and spliced lost at all four horizons
-(out-of-sample R² −1.6% to −126%). The 100 nearest days by Mood came closest: behind at +20D, level at +60D and
-+125D, and ahead at +250D on the pooled score (R² +2.1%) but in only 10 of 16 years. The market's level moves
+(out-of-sample R² −1.6% to −126%). The 100 nearest days by Mood came closest: behind at 20 sessions, level at 60 and
+125, and ahead at 250 on the pooled score (R² +2.1%) but in only 10 of 16 years. The market's level moves
 with the era: in the 2021–2026 holdout every band returned less than before it. The order is what the page tests, and
 it is not established for any profile on the reference sheet (p 0.43 for PE Only, 0.09 for Measured).
 
@@ -470,7 +470,7 @@ Sidebar → Model Configuration → **Predictor Profile**. Each preset carries t
 out-of-sample measurement that justifies it, so the choice is made against
 evidence rather than a name.
 
-| Profile | n | ρ | By chance | p | vs −PE | Holdout ρ | Holdout p |
+| Profile | n | ρ | By chance | p | Lead over PE | Holdout ρ | Holdout p |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **PE Only** *(default)* | 0 | +0.056 | +0.000 | 0.29 | −0.083 | +0.525 | 0.09 |
 | Measured | 4 | +0.172 | +0.004 | 0.05 | +0.032 | +0.479 | 0.08 |
@@ -484,8 +484,8 @@ evidence rather than a name.
 | **Custom…** | — | — | — | — | — | — | — |
 
 **No profile has an established edge.** ρ ranks every scored day; by chance is what the same preset averages in 1,000
-random markets, and p the share that did at least as well. `−PE` alone scores +0.140. Measured on the reference sheet:
-5,073 rows, 2006-06-08 → 2026-12-24, on +20D, +60D, +125D. Measured's 0.049 is not a clean pass: its columns were chosen
+random markets, and p the share that did at least as well. PE alone scores +0.140. Measured on the reference sheet:
+5,073 rows, 2006-06-08 → 2026-12-24, over 20, 60 and 125 sessions. Measured's 0.049 is not a clean pass: its columns were chosen
 on the rows before the holdout, and it is the lowest p of nine.
 
 **PE Only is the default** (since v2.18.0). It runs the same engine with no predictors: the PE and Earnings
@@ -555,6 +555,5 @@ and is not a forecast of NIFTY: 60 sessions out its error was 9% smaller than as
 Measured, where the one-session OU fit it replaced was 7% better and 6% worse.
 
 ### Data Staleness Warning
-If the most recent data point is more than `STALE_DATA_DAYS` (4) calendar
-days old, an amber callout reports the gap. The threshold clears a normal
-weekend without firing.
+When the sheet ends more than `STALE_AFTER` (3, in `ui/format.py`) trading sessions ago, an amber box says so. The badge beside
+the price turns to STALE on the same count, so a weekend or a holiday sets off neither.
