@@ -606,11 +606,12 @@ def render_nav_brand(title: str = "ARTHAGATI", tagline: str = "अर्थग�
     tell of a template.
     """
     head, tail = (title[:5], title[5:]) if len(title) > 5 else (title, "")
+    own, _, what = tagline.partition(" · ")
     st.markdown(
         f'<div class="nav-brand">'
         f'<div class="mark">{html_mod.escape(head)}'
         f'<span class="accent-ink">{html_mod.escape(tail)}</span></div>'
-        f'<div class="tagline">{" ".join(f"<span>{html_mod.escape(t)}</span>" for t in tagline.replace(" · ", " ·|").split("|"))}</div>'
+        f'<div class="tagline"><span>{html_mod.escape(own)}</span><span class="what"> · {html_mod.escape(what)}</span></div>'
         f'</div>',
         unsafe_allow_html=True,
     )
