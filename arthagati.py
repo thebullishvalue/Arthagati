@@ -2010,6 +2010,7 @@ def main():
                 *([("Window", selected_tf)] if window else []),      # only the Mood Engine is cut to it
                 ("As of", fmt.when(latest_date, "%d %b %Y")),
             ],
+            band={"Mood": ""},
         )
         render_notice_rail(notices)
 
