@@ -1675,12 +1675,12 @@ def _refetch_sheet() -> None:
 # APPLICATION SHELL
 # ══════════════════════════════════════════════════════════════════════════════
 
-#: The two appearances, in order. PAPER LEADS, and the order IS the default:
+#: The two appearances, in order. SLATE LEADS, and the order IS the default:
 #: `theme_choice()` falls back to APPEARANCES[0] for any unset or unrecognised
 #: value, so first-in-tuple is first-run. Kept as one fact rather than a
 #: separate DEFAULT_ constant, so the toggle's left-to-right order and the
 #: default can never disagree.
-APPEARANCES = ("Paper", "Slate")
+APPEARANCES = ("Slate", "Paper")
 
 #: The appearance is stored under a DURABLE key rather than read back off the
 #: widget. Streamlit discards a widget's state on any run that does not reach
